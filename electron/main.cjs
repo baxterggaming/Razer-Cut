@@ -26,13 +26,14 @@ function runFfmpeg(args) {
 app.whenReady().then(()=>{
   protocol.handle('rcmedia',request=>{const id=new URL(request.url).hostname;const file=mediaFiles.get(id);if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});return net.fetch(pathToFileURL(file).toString());});
   ipcMain.handle('media:pick',async(_,kind)=>{
-    const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
+    const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
     const result=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters});if(result.canceled)return [];
     return result.filePaths.map(file=>{const id=require('node:crypto').randomUUID();mediaFiles.set(id,file);return {id,name:path.basename(file),path:file,url:'rcmedia://'+id+'/source',kind,size:fs.statSync(file).size};});
   });
-  ipcMain.handle('export:mp4',async(event,clips)=>{
+  ipcMain.handle('export:mp4',async(event,clips,audioClips=[])=>{
     if(!Array.isArray(clips)||!clips.length)throw new Error('Add video clips to the timeline before exporting.');
     const selected=clips.map(clip=>{const file=mediaFiles.get(clip.id);if(!file||!fs.existsSync(file))throw new Error('A timeline clip is missing its source. Re-import it and try again.');return {file,start:Math.max(0,Number(clip.start)||0),end:Number(clip.end)||0};});
+    const audio=audioClips.map(item=>{const file=mediaFiles.get(item.id);if(!file||!fs.existsSync(file))throw new Error('An audio track source is missing. Re-import it and try again.');return {file,volume:Math.max(0,Math.min(2,Number(item.volume)||1))};});
     const save=await dialog.showSaveDialog(win,{title:'Export Razer Cut video',defaultPath:path.join(app.getPath('videos'),'Razer-Cut-Export.mp4'),filters:[{name:'MP4 Video',extensions:['mp4']}]});
     if(save.canceled||!save.filePath)return {canceled:true};
     const tempDir=await fs.promises.mkdtemp(path.join(os.tmpdir(),'razer-cut-export-'));
@@ -48,7 +49,7 @@ app.whenReady().then(()=>{
       const listFile=path.join(tempDir,'concat.txt');
       await fs.promises.writeFile(listFile,parts.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join('\n'));
       event.sender.send('export:progress',{percent:90,message:'Combining clips…'});
-      await runFfmpeg(['-y','-f','concat','-safe','0','-i',listFile,'-c','copy','-movflags','+faststart',save.filePath]);
+      const finalArgs=['-y','-f','concat','-safe','0','-i',listFile];for(const item of audio)finalArgs.push('-i',item.file);if(audio.length){const filters=audio.map((item,i)=>'['+(i+1)+':a]volume='+item.volume+'[aud'+i+']');filters.push('[0:a]'+audio.map((_,i)=>'[aud'+i+']').join('')+'amix=inputs='+(audio.length+1)+':duration=first:dropout_transition=2[aout]');finalArgs.push('-filter_complex',filters.join(';'),'-map','0:v:0','-map','[aout]','-c:v','copy','-c:a','aac','-b:a','192k');}else finalArgs.push('-c','copy');finalArgs.push('-movflags','+faststart',save.filePath);await runFfmpeg(finalArgs);
       event.sender.send('export:progress',{percent:100,message:'Export complete'});return {canceled:false,filePath:save.filePath};
     }finally{await fs.promises.rm(tempDir,{recursive:true,force:true});}
   });

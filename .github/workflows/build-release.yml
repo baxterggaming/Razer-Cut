@@ -31,7 +31,6 @@ jobs:
           if [ -f build/logo.png ]; then npm run icons; else echo "build/logo.png not provided yet; installer icon generation skipped"; fi
       - name: Build installers
         run: ${{ matrix.command }}
-        env:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
