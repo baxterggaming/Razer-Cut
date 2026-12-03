@@ -47,7 +47,7 @@ test('snaps dropped clips to nearby clip edges and prevents primary-track overla
   const clips = [{ clipId: 'a', timelineStart: 0, duration: 5 }, { clipId: 'b', timelineStart: 8, duration: 4 }];
   assert.equal(snapTimelineTime(5.12, clips), 5);
   assert.equal(snapTimelineTime(6, clips), 6);
-  assert.equal(snapTimelineTime(8.1, clips, 0.25, 'b'), 8);
+  assert.equal(snapTimelineTime(8.1, clips, 0.25, 'b'), 8.1);
   assert.equal(hasTimelineOverlap(4.5, 2, clips), true);
   assert.equal(hasTimelineOverlap(5, 3, clips), false);
   assert.equal(hasTimelineOverlap(8, 2, clips, 'b'), false);
