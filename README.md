@@ -12,25 +12,28 @@ The current published build remains **v0.3.5** until the v0.4.0 release has pass
 - **macOS Universal (Intel + Apple Silicon):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
 - [All GitHub releases](https://github.com/baxterggaming/Razer-Cut/releases)
 
-## v0.4.0 release scope
+## Current development capabilities
 
-v0.4.0 is a focused early-access milestone, not the final v1.0.0 feature set.
+The development branch contains the following features. Installer artifacts are not considered release-ready until the matching Windows and macOS Actions builds pass.
 
 Included capabilities:
 - Import local video, image, and audio files.
 - Organize video, overlay/image, audio, and caption lanes on a timeline.
 - Move clips with magnetic snapping to nearby edit points, split and trim video clips, prevent accidental V1 overlaps, and use undo/redo for timeline edits.
+- Position, scale, and adjust opacity for V2 image/video overlays; exported overlays use the same transform settings.
+- Import and export SRT subtitle files, edit caption clips, and render captions into MP4 exports.
+- Adjust audio clip volume and fade-in/fade-out levels.
 - Preview imported media and play sequential video clips.
 - Add and edit manual caption clips for the preview.
 - Adjust brightness, contrast, and saturation for video clips.
 - Save and reopen `.rcut` project files.
 - Relink source media when project files are moved to another computer or folder.
-- Export an MP4 using the bundled FFmpeg engine.
+- Export MP4 using bundled FFmpeg with 720p/1080p, 24/30/60 FPS, Draft/Balanced/High quality, and in-progress export cancellation.
 - Check for app updates from GitHub Releases.
 
 ## Known limitations
 
-- V2 image/video overlays and manual caption clips are composited into exported MP4 files. Overlay transform/opacity controls, transitions, keyframes, and advanced audio mixing are still in development.
+- V2 image/video overlays and manual caption clips are composited into exported MP4 files. Transitions, keyframes, and advanced audio mixing are still in development.
 - AI Edit has a secure service integration, reference upload, validated timeline-plan engine, licensed Wikimedia Commons B-roll lookup, AI asset import, and Undo/Redo/Replace controls. A live AI service endpoint is not included or configured, so AI generation remains unavailable until the Cloudflare Worker in `AI-SERVICE-DEPLOY.md` is deployed and connected.
 - MP4 export supports 720p or 1080p, 24/30/60 FPS, and Draft, Balanced, or High quality. Proxy generation, hardware-accelerated export, bitrate controls, and YouTube publishing are not implemented. MP4 export can be cancelled while rendering.
 - Projects autosave locally after changes and attempt to restore the most recent recovery snapshot on the next launch. Use Save Project to create a portable `.rcut` file; autosave is a recovery safety net, not a replacement for manual project backups.
@@ -62,7 +65,7 @@ npm run build:mac:universal
 
 ## Auto-updates
 
-Packaged builds check GitHub Releases for updates. The v0.4.0 release workflow publishes only when a version tag (for example, `v0.4.0`) is pushed after platform build jobs succeed.
+Packaged builds check GitHub Releases for updates. The release workflow publishes only when a version tag matching `package.json` (for example, `v0.4.0`) is pushed after platform build jobs succeed.
 
 ## Third-party media engine
 
