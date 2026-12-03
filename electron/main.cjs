@@ -42,7 +42,7 @@ app.whenReady().then(()=>{
   ipcMain.handle('export:mp4',async(event,clips,audioClips=[])=>{
     if(!Array.isArray(clips)||!clips.length)throw new Error('Add video clips to the timeline before exporting.');
     const selected=clips.map(clip=>{const file=mediaFiles.get(clip.id);if(!file||!fs.existsSync(file))throw new Error('A timeline clip is missing its source. Re-import it and try again.');return {file,start:Math.max(0,Number(clip.start)||0),end:Number(clip.end)||0};});
-    const audio=audioClips.map(item=>{const file=mediaFiles.get(item.id);if(!file||!fs.existsSync(file))throw new Error('An audio track source is missing. Re-import it and try again.');const raw=Number(item.volume);return {file,volume:Math.max(0,Math.min(2,Number.isFinite(raw)?raw:1))};});
+    const audio=audioClips.map(item=>{const file=mediaFiles.get(item.id);if(!file||!fs.existsSync(file))throw new Error('An audio track source is missing. Re-import it and try again.');const raw=Number(item.volume);return {file,volume:Math.max(0,Math.min(2,Number.isFinite(raw)?raw:1)),start:Math.max(0,Number(item.start)||0),end:Math.max(0,Number(item.end)||0),offsetMs:Math.max(0,Math.round(Number(item.offsetMs)||0))};});
     const save=await dialog.showSaveDialog(win,{title:'Export Razer Cut video',defaultPath:path.join(app.getPath('videos'),'Razer-Cut-Export.mp4'),filters:[{name:'MP4 Video',extensions:['mp4']}]});
     if(save.canceled||!save.filePath)return {canceled:true};
     const tempDir=await fs.promises.mkdtemp(path.join(os.tmpdir(),'razer-cut-export-'));
@@ -61,7 +61,7 @@ app.whenReady().then(()=>{
       const listFile=path.join(tempDir,'concat.txt');
       await fs.promises.writeFile(listFile,parts.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join('\n'));
       event.sender.send('export:progress',{percent:90,message:'Combining clips…'});
-      const finalArgs=['-y','-f','concat','-safe','0','-i',listFile];for(const item of audio)finalArgs.push('-i',item.file);if(audio.length){const filters=audio.map((item,i)=>'['+(i+1)+':a]volume='+item.volume+'[aud'+i+']');filters.push('[0:a]'+audio.map((_,i)=>'[aud'+i+']').join('')+'amix=inputs='+(audio.length+1)+':duration=first:dropout_transition=2[aout]');finalArgs.push('-filter_complex',filters.join(';'),'-map','0:v:0','-map','[aout]','-c:v','copy','-c:a','aac','-b:a','192k');}else finalArgs.push('-c','copy');finalArgs.push('-movflags','+faststart',save.filePath);await runFfmpeg(finalArgs);
+      const finalArgs=['-y','-f','concat','-safe','0','-i',listFile];for(const item of audio)finalArgs.push('-i',item.file);if(audio.length){const filters=['[0:a]anull[base]'];audio.forEach((item,i)=>{const trim='atrim=start='+item.start+(item.end>item.start?':end='+item.end:'');filters.push('['+(i+1)+':a]'+trim+',asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume='+item.volume+',adelay='+item.offsetMs+'|'+item.offsetMs+'[aud'+i+']');});filters.push('[base]'+audio.map((_,i)=>'[aud'+i+']').join('')+'amix=inputs='+(audio.length+1)+':duration=first:dropout_transition=2[aout]');finalArgs.push('-filter_complex',filters.join(';'),'-map','0:v:0','-map','[aout]','-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000','-ac','2');}else finalArgs.push('-c','copy');finalArgs.push('-movflags','+faststart',save.filePath);await runFfmpeg(finalArgs);
       event.sender.send('export:progress',{percent:100,message:'Export complete'});return {canceled:false,filePath:save.filePath};
     }finally{await fs.promises.rm(tempDir,{recursive:true,force:true});}
   });
