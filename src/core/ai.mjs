@@ -1,0 +1,88 @@
+const TRACK_INDEX = { video: 0, overlay: 1, audio: 2, captions: 3 };
+
+export function validateAIPlan(plan, mediaItems = []) {
+  if (!plan || typeof plan !== 'object' || !Array.isArray(plan.operations)) {
+    throw new Error('The AI service returned an invalid edit plan.');
+  }
+  const mediaIds = new Set(mediaItems.map(item => item.id));
+  const allowed = new Set(['add_clip', 'caption', 'move_clip', 'color', 'remove_clip']);
+  for (const op of plan.operations) {
+    if (!op || !allowed.has(op.type)) throw new Error('The AI plan contains an unsupported edit operation.');
+    if (op.type === 'add_clip') {
+      if (!mediaIds.has(op.mediaId)) throw new Error('The AI plan references media that is not in your Media Pool.');
+      if (!Object.hasOwn(TRACK_INDEX, op.track) || op.track === 'captions') throw new Error('The AI plan selected an invalid track.');
+      if (!Number.isFinite(Number(op.timelineStart)) || Number(op.timelineStart) < 0) throw new Error('The AI plan contains an invalid clip position.');
+      if (!Number.isFinite(Number(op.sourceStart ?? 0)) || Number(op.sourceStart ?? 0) < 0) throw new Error('The AI plan contains an invalid source start.');
+      if (!Number.isFinite(Number(op.sourceEnd)) || Number(op.sourceEnd) <= Number(op.sourceStart ?? 0)) throw new Error('The AI plan contains an invalid clip duration.');
+    }
+    if (op.type === 'caption' && (!String(op.text || '').trim() || !Number.isFinite(Number(op.timelineStart)) || Number(op.timelineStart) < 0 || !Number.isFinite(Number(op.duration)) || Number(op.duration) <= 0)) {
+      throw new Error('The AI plan contains an invalid caption.');
+    }
+    if (['move_clip', 'color', 'remove_clip'].includes(op.type) && typeof op.clipId !== 'string') {
+      throw new Error('The AI plan references an invalid timeline clip.');
+    }
+    if (op.type === 'move_clip' && (!Number.isFinite(Number(op.timelineStart)) || Number(op.timelineStart) < 0)) {
+      throw new Error('The AI plan contains an invalid clip position.');
+    }
+    if (op.type === 'color') {
+      for (const key of ['brightness', 'contrast', 'saturation']) {
+        if (op[key] !== undefined && !Number.isFinite(Number(op[key]))) throw new Error('The AI plan contains an invalid color adjustment.');
+      }
+    }
+  }
+  return plan;
+}
+
+export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => crypto.randomUUID()) {
+  validateAIPlan(plan, mediaItems);
+  const next = currentTracks.map(track => ({ ...track, clips: [...track.clips] }));
+  const mediaById = new Map(mediaItems.map(item => [item.id, item]));
+  for (const op of plan.operations) {
+    if (op.type === 'add_clip') {
+      const item = mediaById.get(op.mediaId);
+      const lane = TRACK_INDEX[op.track];
+      const sourceStart = Number(op.sourceStart ?? 0);
+      const sourceEnd = Number(op.sourceEnd);
+      const clip = {
+        ...item,
+        clipId: makeId(),
+        timelineStart: Number(op.timelineStart),
+        at: Number(op.timelineStart),
+        start: sourceStart,
+        end: sourceEnd,
+        duration: sourceEnd - sourceStart,
+        volume: 1
+      };
+      next[lane].clips.push(clip);
+      next[lane].clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
+    } else if (op.type === 'caption') {
+      const clip = {
+        id: makeId(), clipId: makeId(), kind: 'caption',
+        name: String(op.text).trim(), text: String(op.text).trim(),
+        timelineStart: Number(op.timelineStart), at: Number(op.timelineStart),
+        start: 0, end: Number(op.duration), duration: Number(op.duration)
+      };
+      next[TRACK_INDEX.captions].clips.push(clip);
+      next[TRACK_INDEX.captions].clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
+    } else {
+      let found = false;
+      for (const track of next) {
+        const index = track.clips.findIndex(clip => clip.clipId === op.clipId);
+        if (index < 0) continue;
+        found = true;
+        if (op.type === 'remove_clip') track.clips.splice(index, 1);
+        if (op.type === 'move_clip') {
+          track.clips[index] = { ...track.clips[index], timelineStart: Number(op.timelineStart), at: Number(op.timelineStart) };
+          track.clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
+        }
+        if (op.type === 'color') {
+          const clip = track.clips[index];
+          track.clips[index] = { ...clip, color: { ...(clip.color || {}), ...Object.fromEntries(['brightness', 'contrast', 'saturation'].filter(key => op[key] !== undefined).map(key => [key, Number(op[key])])) } };
+        }
+        break;
+      }
+      if (!found) throw new Error('The AI plan references a clip that is no longer on the timeline.');
+    }
+  }
+  return next;
+}
