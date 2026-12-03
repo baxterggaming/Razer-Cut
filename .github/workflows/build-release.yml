@@ -25,8 +25,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Run timeline unit tests
+      - name: Run automated tests
         run: npm test
+      - name: Validate package version matches release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          test "$PACKAGE_VERSION" = "$TAG_VERSION" || { echo "Tag $TAG_VERSION does not match package version $PACKAGE_VERSION"; exit 1; }
 
   build:
     needs: test
@@ -97,7 +104,7 @@ jobs:
           retention-days: 30
 
   publish:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -106,25 +113,22 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Publish Razer Cut release
+      - name: Publish versioned GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.5
-          target_commitish: main
-          name: Razer Cut v0.3.5
+          tag_name: ${{ github.ref_name }}
+          name: Razer Cut ${{ github.ref_name }}
           body: |
-            ## Razer Cut v0.3.5
+            ## Razer Cut ${{ github.ref_name }}
+
+            Cross-platform early-access desktop video editor.
 
             ### Downloads
-            - **Windows:** Razer-Cut-0.3.5-x64.exe
-            - **macOS Universal:** Razer-Cut-0.3.5-mac-universal.dmg (Intel + Apple Silicon)
+            - **Windows:** Windows x64 installer (.exe)
+            - **macOS:** Universal installer (.dmg; Intel + Apple Silicon)
 
-            The macOS Universal build includes separate native FFmpeg binaries for Intel and Apple Silicon, selected automatically at runtime.
-
-            ### Installation
-            See the repository README for Windows and macOS installation steps.
-
-            This is a prerelease build. Code signing and macOS notarization are not configured, so the operating system may show a first-launch security warning.
+            ### Important limitations
+            See the repository README for supported features and known limitations. macOS signing/notarization and Windows code signing are not configured.
           draft: false
           prerelease: true
           make_latest: false
