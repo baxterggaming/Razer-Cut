@@ -11,6 +11,7 @@ export default function App() {
   const [tab,setTab]=useState('Videos'), [videos,setVideos]=useState([]), [images,setImages]=useState([]), [audioFiles,setAudioFiles]=useState([]);
   const [tracks,setTracks]=useState(initialTracks), [history,setHistory]=useState([]), [future,setFuture]=useState([]), [assistant,setAssistant]=useState(true), [prompt,setPrompt]=useState('');
   const [potato,setPotato]=useState(false), [update,setUpdate]=useState('Up to date');
+  const [recoveryChecked,setRecoveryChecked]=useState(false);
   const [aiEndpoint,setAiEndpoint]=useState(()=>localStorage.getItem('razerCut.aiEndpoint')||'');
   const [aiAccessToken,setAiAccessToken]=useState('');
   const [aiTokenLoaded,setAiTokenLoaded]=useState(false);
@@ -27,6 +28,8 @@ export default function App() {
   const overlayVideoRef=React.useRef(null);
   const [version,setVersion]=useState('0.4.0'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
+  useEffect(()=>{let active=true;window.razerCut?.recoverProject?.().then(result=>{if(!active||!result?.available||!result.project)return;const p=result.project;setVideos(p.videos||[]);setImages(p.images||[]);setAudioFiles(p.audioFiles||[]);setTracks(p.tracks||initialTracks);setProjectName('Recovered Project');setUpdate('Recovered unsaved work from '+(result.savedAt?new Date(result.savedAt).toLocaleString():'the last session'));}).catch(()=>{}).finally(()=>{if(active)setRecoveryChecked(true);});return()=>{active=false;};},[]);
+  useEffect(()=>{if(!recoveryChecked)return;const timer=setTimeout(()=>{window.razerCut?.autosaveProject?.({format:'RazerCutProject',version:1,videos,images,audioFiles,tracks}).catch(()=>{});},1500);return()=>clearTimeout(timer);},[recoveryChecked,videos,images,audioFiles,tracks]);
   function saveCaption(){
     const text=captionText.trim();
     if(!text){setUpdate('Enter caption text first');return;}
