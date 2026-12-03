@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Aperture, AudioLines, Bot, Check, ChevronDown, Clapperboard, Clock3, Command, Download, Film, FolderOpen, Gauge, Image as ImageIcon, Layers3, MonitorPlay, MoreHorizontal, MousePointer2, Play, Plus, Scissors, Settings2, Sparkles, Undo2, Redo2, Upload, WandSparkles, X } from 'lucide-react';
 
 const workspaces = ['Media','Cut / Edit','Fusion / VFX','Color','Fairlight / Audio','Deliver / Export'];
@@ -10,7 +10,8 @@ export default function App() {
   const [tracks,setTracks]=useState(initialTracks), [assistant,setAssistant]=useState(true), [prompt,setPrompt]=useState('');
   const [potato,setPotato]=useState(false), [resolution,setResolution]=useState('1/4 Proxy'), [update,setUpdate]=useState('Up to date');
   const media=tab==='Videos'?videos:images;
-  const version=useMemo(()=>window.razerCut?.getVersion?.() || '0.1.0',[]);
+  const [version,setVersion]=useState('0.1.0');
+  useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
   async function importMedia(kind){ const files=await window.razerCut?.pickMedia?.(kind); if(!files?.length)return; kind==='video'?setVideos(v=>[...v,...files]):setImages(v=>[...v,...files]); }
   function addToTimeline(item){setTracks(t=>t.map((track,i)=>i===0?{...track,clips:[...track.clips,{...item,at:track.clips.length*18}]}:track));}
   async function checkUpdates(){setUpdate('Checking…');try{await window.razerCut?.checkForUpdates?.();setUpdate('Update check started');}catch{setUpdate('Could not check');}}
