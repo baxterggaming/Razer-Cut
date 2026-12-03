@@ -21,7 +21,8 @@ Cloudflare pricing and quota details: https://developers.cloudflare.com/workers-
 The Worker returns JSON with:
 - `message`: explanation of the edit.
 - `operations`: supported timeline operations.
-- `brollSuggestions`: text search ideas only.
+- `brollSuggestions`: the model's search ideas.
+- `assets`: up to three matching Wikimedia Commons assets with direct download URLs, source pages, attribution, and license details when suitable reusable media is found. The desktop app downloads these into the local AI Assets folder and can place them on the V2 overlay track.
 
 Supported operations are `add_clip`, `caption`, `move_clip`, `color`, and `remove_clip`. The Worker validates media IDs, clip IDs, track names, and operation ranges before returning the plan.
 
@@ -30,7 +31,7 @@ Supported operations are `add_clip`, `caption`, `move_clip`, `color`, and `remov
 - Only one still frame is passed to the model per AI request; still frames do not reveal motion or audio.
 - The reference URL is context only; social platforms are not scraped.
 - Speech transcription is not connected. Captions are added only when exact text is supplied.
-- B-roll suggestions are not automatically downloaded.
+- B-roll lookup uses Wikimedia Commons and accepts only CC0, CC BY, CC BY-SA, or public-domain items with available license metadata. Results may be empty if no suitable file is found. Review each asset's attribution and license before publishing your video.
 - Transitions, keyframes, full compositing and overlay export are not supported by the current timeline engine.
 - The model can occasionally return an invalid plan; Razer Cut rejects it rather than applying unsafe or unsupported operations.
 
