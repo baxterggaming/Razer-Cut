@@ -137,43 +137,54 @@ app.whenReady().then(()=>{
     try { target = new URL(endpoint); } catch { throw new Error('Enter a valid HTTPS AI service URL first.'); }
     if (target.protocol !== 'https:' || target.username || target.password) throw new Error('The AI service must use a secure HTTPS URL.');
     if (typeof accessToken !== 'string' || accessToken.length < 20 || accessToken.length > 300) throw new Error('Enter the private Razer Cut access token supplied by the service administrator.');
-    if (!request || typeof request !== 'object' || !Array.isArray(request.referenceMediaIds)) throw new Error('Invalid AI edit request.');
+    if (!request || typeof request !== 'object' || !Array.isArray(request.referenceMediaIds) || !Array.isArray(request.media)) throw new Error('Invalid AI edit request.');
     const ids = [...new Set(request.referenceMediaIds)].slice(0, 4);
+    const mediaMap = new Map(request.media.filter(item => ['video', 'image'].includes(item.kind)).map(item => [item.id, item]));
+    const selected = new Set(ids);
+    const mediaToInspect = request.media.filter(item => ['video', 'image'].includes(item.kind)).slice(0, 12);
+    for (const id of ids) {
+      const item = mediaMap.get(id);
+      if (item && !mediaToInspect.some(entry => entry.id === id)) mediaToInspect.push(item);
+    }
     const form = new FormData();
     form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids }));
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'razer-cut-ai-'));
     let totalBytes = 0;
     let imageCount = 0;
     try {
-      for (const id of ids) {
-        const file = mediaFiles.get(id);
-        if (!file || !fs.existsSync(file)) throw new Error('A selected AI reference file is missing. Re-import it and try again.');
+      for (const item of mediaToInspect) {
+        if (imageCount >= 16) break;
+        const file = mediaFiles.get(item.id);
+        if (!file || !fs.existsSync(file)) continue;
         const stat = await fs.promises.stat(file);
-        if (stat.size > 500 * 1024 * 1024) throw new Error('Reference media must be smaller than 500 MB.');
+        if (stat.size > 500 * 1024 * 1024) continue;
         const ext = path.extname(file).toLowerCase();
-        const imageExts = ['.png', '.jpg', '.jpeg', '.webp', '.bmp'];
-        if (imageExts.includes(ext)) {
+        const imageExts = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
+        if (item.kind === 'image' || imageExts.includes(ext)) {
           const sharp = require('sharp');
-          const data = await sharp(file).rotate().resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+          const data = await sharp(file, { animated: false }).rotate().resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
           totalBytes += data.length;
-          if (totalBytes > 14 * 1024 * 1024) throw new Error('Reference images exceed the 14 MB total AI upload limit.');
-          form.append('referenceFiles', new Blob([data], { type: 'image/jpeg' }), path.basename(file, ext) + '.jpg');
+          if (totalBytes > 14 * 1024 * 1024) throw new Error('Project preview frames exceed the 14 MB total AI upload limit.');
+          form.append('referenceFiles', new Blob([data], { type: 'image/jpeg' }), path.basename(file, ext) + '-preview.jpg');
           imageCount++;
         } else {
-          const media = (request.media || []).find(item => item.id === id);
-          const duration = Math.max(1, Math.min(7200, Number(media?.duration) || 30));
-          const timestamps = [...new Set([Math.max(0, duration * 0.15), Math.max(0, duration * 0.5), Math.max(0, duration * 0.85)])];
-          for (let frame = 0; frame < timestamps.length; frame++) {
-            const output = path.join(tempDir, 'reference-' + imageCount + '.jpg');
-            await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(timestamps[frame]), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', '-y', output]);
+          const duration = Math.max(1, Math.min(7200, Number(item.duration) || 30));
+          const timestamps = selected.has(item.id)
+            ? [...new Set([duration * 0.15, duration * 0.5, duration * 0.85])]
+            : [duration * 0.5];
+          for (let frame = 0; frame < timestamps.length && imageCount < 16; frame++) {
+            const output = path.join(tempDir, 'preview-' + imageCount + '.jpg');
+            try {
+              await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(timestamps[frame]), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', '-y', output]);
+            } catch { continue; }
+            if (!fs.existsSync(output)) continue;
             const data = await fs.promises.readFile(output);
             totalBytes += data.length;
-            if (totalBytes > 14 * 1024 * 1024) throw new Error('Sampled reference frames exceed the 14 MB total AI upload limit.');
+            if (totalBytes > 14 * 1024 * 1024) throw new Error('Project preview frames exceed the 14 MB total AI upload limit.');
             form.append('referenceFiles', new Blob([data], { type: 'image/jpeg' }), path.basename(file, ext) + '-frame-' + (frame + 1) + '.jpg');
             imageCount++;
           }
         }
-        if (imageCount > 16) throw new Error('The AI request contains too many reference frames.');
       }
       let response;
       try {
