@@ -31,6 +31,21 @@ An adult account owner should handle Cloudflare account setup, license acceptanc
 
 The Worker uses the Cloudflare AI binding configured in `ai-service/wrangler.toml`. It routes text-only assistant commands to the smaller 3B model and uses the 11B vision model only when visual reference frames are supplied. There is no provider API key to create or store.
 
+## One-click GitHub deployment (optional)
+
+An adult account owner can deploy the Worker from GitHub Actions instead of running Wrangler locally:
+
+1. Create a Cloudflare API token with the permissions Wrangler needs to deploy Workers.
+2. In the Razer-Cut GitHub repository, add these three **Actions secrets**:
+   - `CLOUDFLARE_API_TOKEN`
+   - `CLOUDFLARE_ACCOUNT_ID`
+   - `RAZER_CUT_ACCESS_TOKEN` (a long random private app token)
+3. Open **Actions → Deploy Razer Cut AI service → Run workflow**.
+4. The workflow deploys the Worker and configures the private app token as a Cloudflare Worker Secret. The deployment log shows the Worker URL.
+5. Copy that HTTPS `workers.dev` URL and the same private app token into Razer Cut's AI Edit settings.
+
+Do not put any of these secrets in source code, issues, pull requests, or chat. The adult account owner must still accept any required model license in Cloudflare before the first vision-model request. The deployment workflow does not add billing or enable a paid fallback.
+
 ## One-time model license
 
 Before first use of the Meta Llama 3.2 models, Cloudflare may require the account owner to accept the applicable model license and acceptable-use policy. Follow Cloudflare's official setup guide: https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/
