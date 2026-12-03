@@ -80,6 +80,7 @@ export default function App() {
     if(targetTrack!==allowed){setUpdate('This media type belongs on a different track');return;}
     const next=tracks.map(t=>({...t,clips:[...t.clips]}));
     next[fromTrack].clips=next[fromTrack].clips.filter(c=>c.clipId!==clipId);
+    if(targetTrack===0&&next[0].clips.some(c=>timelineStart(c)<dropTime+clipDuration(moving)&&timelineEnd(c)>dropTime)){setUpdate('Video clips cannot overlap yet. Place them one after another; overlay compositing is planned for v1.0.0.');return;}
     moving.timelineStart=dropTime;moving.at=dropTime;
     next[targetTrack].clips.push(moving);
     next[targetTrack].clips.sort((a,b)=>(a.timelineStart||0)-(b.timelineStart||0));
