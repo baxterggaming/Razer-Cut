@@ -37,7 +37,7 @@ Before first use of the Meta Llama 3.2 models, Cloudflare may require the accoun
 
 ## Current free-tier safeguards and limitations
 
-- The Worker calls one hosted model per AI request. Text-only assistant commands use the smaller 3B model; reference-based requests use the 11B vision model. The desktop app only samples selected reference media for assistant commands, reducing unnecessary local frame extraction and cloud usage.
+- The Worker calls one hosted model per AI request. Text-only assistant commands use the smaller 3B model; reference-based requests use the 11B vision model. The desktop app builds one compact contact sheet from up to 16 sampled frames/images, prioritizing selected references. This lets the hosted vision model compare multiple visual moments while keeping the upload to one image.
 - The model may return malformed JSON; Razer Cut validates the edit plan and rejects unsupported or invalid operations.
 - Free daily quota exhaustion returns a clear error. The app does not switch to a paid provider or automatically upgrade.
 - Speech transcription is not included; AI must not invent captions or transcripts.
