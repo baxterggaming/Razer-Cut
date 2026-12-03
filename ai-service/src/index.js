@@ -88,7 +88,7 @@ async function findCommonsAssets(suggestions, timeline) {
       const kind = ["mp4", "webm"].includes(ext) ? "video" : "image";
       const metadata = info.extmetadata || {};
       const license = String(metadata.LicenseShortName?.value || "");
-      if (!/^(CC0|CC BY(?:-SA)?(?:\\s|$)|Public domain)/i.test(license.trim())) continue;
+      if (!/^(CC0|CC BY(?:-SA)?(?:\s|$)|Public domain)/i.test(license.trim())) continue;
       const strip = value => String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim().slice(0, 300);
       const title = String(page.title || "Wikimedia Commons media").replace(/^File:/, "");
       const sourceUrl = "https://commons.wikimedia.org/wiki/" + encodeURIComponent(String(page.title || "").replace(/ /g, "_"));
