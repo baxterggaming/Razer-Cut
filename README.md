@@ -54,3 +54,7 @@ AI editing, media analysis, speech recognition, full timeline operations, color/
 ## License
 
 All rights reserved. Copyright © BluFPS.
+
+## Project files
+
+Razer Cut projects use the `.rcut` format and store the timeline, media references, and project settings. Media remains on its original local disk path; moving media files may require relinking in a future version.
