@@ -1,4 +1,7 @@
 name: Build Razer Cut installers
+concurrency:
+  group: razer-cut-release-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     branches: [main]
