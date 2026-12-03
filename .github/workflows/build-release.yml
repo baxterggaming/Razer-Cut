@@ -34,8 +34,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Generate official app icons
-        run: npm run icons
+      - name: Verify platform icons
+        run: test -s build/icon.ico && test -s build/icon.icns
       - name: Build installers
         run: ${{ matrix.command }}
       - name: Upload installer-only artifacts
