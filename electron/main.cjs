@@ -161,7 +161,7 @@ app.whenReady().then(()=>{
           const opacity = Math.max(0, Math.min(1, Number(item.opacity ?? 1)));
           const x = Math.max(-50, Math.min(50, Number(item.x) || 0));
           const y = Math.max(-50, Math.min(50, Number(item.y) || 0));
-          const baseScale = item.kind === 'video' ? Math.round(dimensions.width/2) + ':' + Math.round(dimensions.height/2) : dimensions.width + ':' + dimensions.height;
+          const baseScale = dimensions.width + ':' + dimensions.height;
           const prep = '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=' + baseScale + ':force_original_aspect_ratio=decrease,scale=trunc(iw*' + scale + '/2)*2:trunc(ih*' + scale + '/2)*2,format=rgba,colorchannelmixer=aa=' + opacity + '[' + overlayLabel + ']';
           filters.push(prep);
           const overlayX = '(W-w)/2+W*' + (x/100);
