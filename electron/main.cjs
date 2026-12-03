@@ -155,11 +155,16 @@ app.whenReady().then(()=>{
           const overlayLabel = 'ov' + index;
           const startAt = item.timelineStart;
           const endAt = startAt + item.duration;
-          const prep = item.kind === 'video'
-            ? '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=960:540:force_original_aspect_ratio=decrease[' + overlayLabel + ']'
-            : '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=1920:1080:force_original_aspect_ratio=decrease[' + overlayLabel + ']';
+          const scale = Math.max(0.1, Math.min(2, Number(item.scale) || 1));
+          const opacity = Math.max(0, Math.min(1, Number(item.opacity ?? 1)));
+          const x = Math.max(-50, Math.min(50, Number(item.x) || 0));
+          const y = Math.max(-50, Math.min(50, Number(item.y) || 0));
+          const baseScale = item.kind === 'video' ? '960:540' : '1920:1080';
+          const prep = '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=' + baseScale + ':force_original_aspect_ratio=decrease,scale=trunc(iw*' + scale + '/2)*2:trunc(ih*' + scale + '/2)*2,format=rgba,colorchannelmixer=aa=' + opacity + '[' + overlayLabel + ']';
           filters.push(prep);
-          filters.push("[" + videoLabel + "][" + overlayLabel + "]overlay=(W-w)/2:(H-h)/2:eof_action=pass:enable='between(t," + startAt + "," + endAt + ")'[" + outputLabel + "]");
+          const overlayX = '(W-w)/2+W*' + (x/100);
+          const overlayY = '(H-h)/2+H*' + (y/100);
+          filters.push("[" + videoLabel + "][" + overlayLabel + "]overlay=" + overlayX + ":" + overlayY + ":eof_action=pass:enable='between(t," + startAt + "," + endAt + ")'[" + outputLabel + "]");
           videoLabel = outputLabel;
         });
       }
