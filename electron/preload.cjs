@@ -9,5 +9,7 @@ contextBridge.exposeInMainWorld('razerCut', {
   getVersion: () => ipcRenderer.invoke('app:version'),
   checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
   installUpdate: () => ipcRenderer.invoke('app:quit-and-install'),
-  onUpdateStatus: callback => { const listener=(_,status)=>callback(status);ipcRenderer.on('updates:status',listener);return ()=>ipcRenderer.removeListener('updates:status',listener); }
+  onUpdateStatus: callback => { const listener=(_,status)=>callback(status);ipcRenderer.on('updates:status',listener);return ()=>ipcRenderer.removeListener('updates:status',listener); },
+  runAI: (endpoint, request) => ipcRenderer.invoke('ai:run', endpoint, request),
+  downloadAIAsset: asset => ipcRenderer.invoke('ai:download-asset', asset)
 });
