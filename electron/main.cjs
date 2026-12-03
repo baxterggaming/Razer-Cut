@@ -17,6 +17,8 @@ function getFfmpegPath() {
 }
 autoUpdater.allowPrerelease = true;
 let win;
+let activeExportChild = null;
+let exportCancelRequested = false;
 const mediaFiles = new Map();
 protocol.registerSchemesAsPrivileged([{ scheme: 'rcmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 function createWindow() {
@@ -34,11 +36,11 @@ function detectAudio(file) {
     child.on('close', () => resolve(/\bAudio:/i.test(output)));
   });
 }
-function runFfmpeg(args) {
+function runFfmpeg(args, onSpawn = null) {
   return new Promise((resolve,reject)=>{
     const ffmpegPath=getFfmpegPath();
     if(!ffmpegPath)return reject(new Error('FFmpeg binary was not found.'));
-    const child=spawn(ffmpegPath,args,{windowsHide:true});let stderr='';
+    const child=spawn(ffmpegPath,args,{windowsHide:true});if(onSpawn)onSpawn(child);let stderr='';
     child.stderr.on('data',chunk=>{stderr+=chunk.toString();if(stderr.length>12000)stderr=stderr.slice(-12000);});
     child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error(stderr.slice(-1800)||'FFmpeg export failed.')));
   });
@@ -58,8 +60,11 @@ app.whenReady().then(()=>{
     const result=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters});if(result.canceled)return [];
     return result.filePaths.map(file=>{const id=require('node:crypto').randomUUID();mediaFiles.set(id,file);return {id,name:path.basename(file),path:file,url:'rcmedia://'+id+'/source',kind,size:fs.statSync(file).size};});
   });
+  ipcMain.on('export:cancel', () => { exportCancelRequested = true; if (activeExportChild && !activeExportChild.killed) activeExportChild.kill('SIGTERM'); });
   ipcMain.handle('export:mp4', async (event, clips, audioClips = [], overlayClips = [], exportOptions = {}) => {
     if (!Array.isArray(clips) || !clips.length) throw new Error('Add video clips to the timeline before exporting.');
+    exportCancelRequested = false;
+    const runExportFfmpeg = args => runFfmpeg(args, child => { activeExportChild = child; });
     const dimensions = exportOptions.resolution === '720p' ? { width: 1280, height: 720 } : { width: 1920, height: 1080 };
     const crf = exportOptions.quality === 'draft' ? 26 : exportOptions.quality === 'high' ? 17 : 20;
     const selected = clips.map(clip => {
@@ -127,7 +132,7 @@ app.whenReady().then(()=>{
         if (!hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
         args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', 'eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation + ',scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p', '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
         event.sender.send('export:progress', { percent: Math.round(i / selected.length * 65), message: 'Preparing video clip ' + (i + 1) + ' of ' + selected.length });
-        await runFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
+        await runExportFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
       }
       const listFile = path.join(tempDir, 'concat.txt');
       await fs.promises.writeFile(listFile, parts.map(file => "file '" + file.replace(/'/g, "'\\''") + "'").join('\n'));
@@ -186,10 +191,15 @@ app.whenReady().then(()=>{
       else finalArgs.push('-map', '0:a:0?');
       finalArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', save.filePath);
       event.sender.send('export:progress', { percent: 82, message: 'Rendering final video…' });
-      await runFfmpeg(finalArgs);
+      await runExportFfmpeg(finalArgs);
       event.sender.send('export:progress', { percent: 100, message: 'Export complete' });
       return { canceled: false, filePath: save.filePath };
+    } catch (error) {
+      if (exportCancelRequested) return { canceled: true };
+      throw error;
     } finally {
+      activeExportChild = null;
+      exportCancelRequested = false;
       await fs.promises.rm(tempDir, { recursive: true, force: true });
     }
   });
