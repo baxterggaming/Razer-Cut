@@ -3,6 +3,8 @@ main = "src/index.js"
 compatibility_date = "2026-11-15"
 workers_dev = true
 
+[ai]
+binding = "AI"
+
 [vars]
-OPENAI_MODEL = "gpt-4.1-mini"
 ALLOWED_ORIGINS = ""
