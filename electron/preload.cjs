@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('razerCut', {
   relinkMedia: (id, kind) => ipcRenderer.invoke('media:relink', id, kind),
   exportMp4: (clips, audio, overlays) => ipcRenderer.invoke('export:mp4', clips, audio, overlays),
   saveProject: (project, filePath) => ipcRenderer.invoke('project:save', project, filePath),
+  autosaveProject: project => ipcRenderer.invoke('project:autosave', project),
+  recoverProject: () => ipcRenderer.invoke('project:recover'),
   openProject: () => ipcRenderer.invoke('project:open'),
   onExportProgress: callback => { const listener=(_,progress)=>callback(progress);ipcRenderer.on('export:progress',listener);return ()=>ipcRenderer.removeListener('export:progress',listener); },
   getVersion: () => ipcRenderer.invoke('app:version'),
