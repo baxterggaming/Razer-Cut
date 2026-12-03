@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { clipDuration, findVideoAtTime, formatSRT, parseSRT, sequenceDuration, sortClips, timelineEnd, timelineStart } from '../core/timeline.mjs';
+import { clipDuration, findVideoAtTime, formatSRT, hasTimelineOverlap, parseSRT, sequenceDuration, snapTimelineTime, sortClips, timelineEnd, timelineStart } from '../core/timeline.mjs';
 import { applyAIPlan } from '../core/ai.mjs';
 import { Aperture, AudioLines, Bot, Check, ChevronDown, Clapperboard, Clock3, Command, Download, Film, FolderOpen, Gauge, Image as ImageIcon, Layers3, MonitorPlay, MoreHorizontal, MousePointer2, Play, Plus, Scissors, Settings2, Sparkles, Save, Undo2, Redo2, Upload, WandSparkles, X } from 'lucide-react';
 
@@ -96,7 +96,10 @@ export default function App() {
       const kind=payload.item?.kind;
       const valid=targetTrack===0&&kind==='video'||targetTrack===1&&(kind==='image'||kind==='video')||targetTrack===2&&kind==='audio';
       if(!valid){setUpdate('Drop video on V1, images or B-roll video on V2, and audio on A1');return;}
-      addToTimeline(payload.item,dropTime,targetTrack);
+      const snappedTime=snapTimelineTime(dropTime,tracks[targetTrack].clips);
+      const duration=Number(payload.item.duration)||(kind==='image'?5:0);
+      if(targetTrack===0&&hasTimelineOverlap(snappedTime,duration,tracks[0].clips)){setUpdate('That drop would overlap another V1 video clip. Move it to an empty space or use V2 for an overlay.');return;}
+      addToTimeline(payload.item,snappedTime,targetTrack);
       return;
     }
     if(payload.type!=='clip')return;
@@ -109,8 +112,9 @@ export default function App() {
     if(!valid){setUpdate('This media type cannot be placed on that track');return;}
     const next=tracks.map(t=>({...t,clips:[...t.clips]}));
     next[fromTrack].clips=next[fromTrack].clips.filter(c=>c.clipId!==clipId);
-    if(targetTrack===0&&next[0].clips.some(c=>timelineStart(c)<dropTime+clipDuration(moving)&&timelineEnd(c)>dropTime)){setUpdate('Video clips cannot overlap yet. Place them one after another; overlay compositing is planned for v1.0.0.');return;}
-    moving.timelineStart=dropTime;moving.at=dropTime;
+    const snappedTime=snapTimelineTime(dropTime,next[targetTrack].clips,0.25,clipId);
+    if(targetTrack===0&&hasTimelineOverlap(snappedTime,clipDuration(moving),next[0].clips,clipId)){setUpdate('That move would overlap another V1 video clip.');return;}
+    moving.timelineStart=snappedTime;moving.at=snappedTime;
     next[targetTrack].clips.push(moving);
     next[targetTrack].clips.sort((a,b)=>(a.timelineStart||0)-(b.timelineStart||0));
     applyTracks(next);
