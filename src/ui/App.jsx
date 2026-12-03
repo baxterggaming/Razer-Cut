@@ -29,7 +29,7 @@ export default function App() {
   function applyTracks(next){setHistory(h=>[...h.slice(-49),tracks]);setFuture([]);setTracks(next);}
   function undo(){if(!history.length)return;const previous=history[history.length-1];setFuture([...future,tracks].slice(-50));setTracks(previous);setHistory(history.slice(0,-1));const selected=previous.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Undo');}
   function redo(){if(!future.length)return;const next=future[future.length-1];setHistory([...history,tracks].slice(-50));setTracks(next);setFuture(future.slice(0,-1));const selected=next.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Redo');}
-  function addToTimeline(item,requestedStart=null){const lane=item.kind==='audio'?2:item.kind==='image'?1:0;const duration=Number(item.duration)||(item.kind==='image'?5:0);const position=requestedStart===null?Math.max(0,...tracks[lane].clips.map(timelineEnd)):Math.max(0,requestedStart);const clip={...item,clipId:crypto.randomUUID(),timelineStart:position,at:position,start:0,end:duration,duration,volume:1};applyTracks(tracks.map((track,i)=>i===lane?{...track,clips:[...track.clips,clip]}:track));setSelectedClip(clip);setPlaying(false);setPlayhead(position);}
+  function addToTimeline(item,requestedStart=null){const lane=item.kind==='audio'?2:item.kind==='image'?1:0;const duration=Number(item.duration)||(item.kind==='image'?5:0);const position=requestedStart===null?Math.max(0,...tracks[lane].clips.map(timelineEnd)):Math.max(0,requestedStart);const clip={...item,clipId:crypto.randomUUID(),timelineStart:position,at:position,start:0,end:duration,duration,volume:1};applyTracks(tracks.map((track,i)=>i===lane?{...track,clips:[...track.clips,clip].sort((a,b)=>timelineStart(a)-timelineStart(b))}:track));setSelectedClip(clip);setPlaying(false);setPlayhead(position);}
   function handleTimelineDrop(event,targetTrack){
     event.preventDefault();
     const raw=event.dataTransfer.getData('text/plain');
@@ -48,8 +48,9 @@ export default function App() {
     if(payload.type!=='clip')return;
     const fromTrack=Number(payload.fromTrack),clipId=payload.clipId;
     if(!Number.isInteger(fromTrack)||fromTrack<0||fromTrack>=tracks.length||!clipId)return;
-    const moving=tracks[fromTrack].clips.find(c=>c.clipId===clipId);
-    if(!moving)return;
+    const found=tracks[fromTrack].clips.find(c=>c.clipId===clipId);
+    if(!found)return;
+    const moving={...found};
     const allowed=moving.kind==='audio'?2:moving.kind==='image'?1:0;
     if(targetTrack!==allowed){setUpdate('This media type belongs on a different track');return;}
     const next=tracks.map(t=>({...t,clips:[...t.clips]}));
@@ -67,7 +68,7 @@ export default function App() {
   function trimSelectedClip(edge){const v=previewRef.current;if(!selectedClip?.clipId||!v)return;const t=v.currentTime;const start=Number(selectedClip.start)||0;const end=Number(selectedClip.end)||v.duration;if(edge==='start'&&t<end-.1)updateSelectedClip({start:t,duration:end-t});else if(edge==='end'&&t>start+.1)updateSelectedClip({end:t,duration:t-start});else setUpdate('Trim point must be inside the clip');}
   async function saveProject(){try{const payload={format:'RazerCutProject',version:1,videos,images,audioFiles,tracks};const result=await window.razerCut?.saveProject?.(payload,projectPath);if(result?.canceled)return;setProjectPath(result.filePath);setProjectName(result.name);setUpdate('Project saved');}catch(error){setUpdate('Save failed: '+(error?.message||'Unknown error'));}}
   async function openProject(){try{const result=await window.razerCut?.openProject?.();if(result?.canceled)return;const p=result.project||{};setVideos(p.videos||[]);setImages(p.images||[]);setAudioFiles(p.audioFiles||[]);setTracks(p.tracks||initialTracks);setHistory([]);setFuture([]);setSelectedClip(null);setProjectPath(result.filePath);setProjectName(result.name);setUpdate('Project opened');}catch(error){setUpdate('Open failed: '+(error?.message||'Invalid project file'));}}
-  async function exportTimeline(){const clips=tracks[0].clips.map(c=>({id:c.id,start:c.start||0,end:c.end||0}));const audio=tracks[2].clips.map(c=>({id:c.id,volume:c.volume??1,start:c.start||0,end:c.end||0,offsetMs:Math.max(0,Math.round((c.at||0)*500))}));if(!clips.length){setUpdate('Add video clips before exporting');return;}setExporting(true);setExportProgress(0);setUpdate('Preparing MP4 export…');try{const result=await window.razerCut?.exportMp4?.(clips,audio);if(result?.canceled)setUpdate('Export cancelled');else setUpdate('Export saved: '+result.filePath);}catch(error){setUpdate('Export failed: '+(error?.message||'Unknown error'));}finally{setExporting(false);}}
+  async function exportTimeline(){const clips=tracks[0].clips.map(c=>({id:c.id,start:c.start||0,end:c.end||0}));const audio=tracks[2].clips.map(c=>({id:c.id,volume:c.volume??1,start:c.start||0,end:c.end||0,offsetMs:Math.max(0,Math.round(timelineStart(c)*1000))}));if(!clips.length){setUpdate('Add video clips before exporting');return;}setExporting(true);setExportProgress(0);setUpdate('Preparing MP4 export…');try{const result=await window.razerCut?.exportMp4?.(clips,audio);if(result?.canceled)setUpdate('Export cancelled');else setUpdate('Export saved: '+result.filePath);}catch(error){setUpdate('Export failed: '+(error?.message||'Unknown error'));}finally{setExporting(false);}}
   async function installUpdate(){try{await window.razerCut?.installUpdate?.();}catch(error){setUpdate('Update install failed: '+(error?.message||'Unknown error'));}}
   async function checkUpdates(){setUpdate('Checking…');try{await window.razerCut?.checkForUpdates?.();setUpdate('Update check started');}catch{setUpdate('Could not check');}}
   React.useEffect(()=>window.razerCut?.onUpdateStatus?.(s=>setUpdate(s==='available'?'Update available':s==='downloaded'?'Ready to install':s)),[]);
