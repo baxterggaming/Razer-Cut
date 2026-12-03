@@ -235,19 +235,21 @@ app.whenReady().then(()=>{
     const ids = [...new Set(request.referenceMediaIds)].slice(0, 4);
     const mediaMap = new Map(request.media.filter(item => ['video', 'image'].includes(item.kind)).map(item => [item.id, item]));
     const selected = new Set(ids);
-    const mediaToInspect = (request.task === 'rough_cut' ? request.media.filter(item => ['video', 'image'].includes(item.kind)).slice(0, 12) : request.media.filter(item => selected.has(item.id) && ['video', 'image'].includes(item.kind)).slice(0, 4));
+    const visualMedia = request.media.filter(item => ['video', 'image'].includes(item.kind));
+    const mediaToInspect = request.task === 'rough_cut'
+      ? [...visualMedia.filter(item => selected.has(item.id)), ...visualMedia.filter(item => !selected.has(item.id))].slice(0, 12)
+      : visualMedia.filter(item => selected.has(item.id)).slice(0, 4);
     for (const id of ids) {
       const item = mediaMap.get(id);
-      if (item && !mediaToInspect.some(entry => entry.id === id)) mediaToInspect.push(item);
+      if (item && !mediaToInspect.some(entry => entry.id === id) && mediaToInspect.length < 12) mediaToInspect.push(item);
     }
     const form = new FormData();
-    form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids }));
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'razer-cut-ai-'));
-    let totalBytes = 0;
-    let imageCount = 0;
+    const frameBuffers = [];
+    const visualSamples = [];
     try {
       for (const item of mediaToInspect) {
-        if (imageCount >= 16) break;
+        if (frameBuffers.length >= 16) break;
         const file = mediaFiles.get(item.id);
         if (!file || !fs.existsSync(file)) continue;
         const stat = await fs.promises.stat(file);
@@ -255,31 +257,35 @@ app.whenReady().then(()=>{
         const ext = path.extname(file).toLowerCase();
         const imageExts = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
         if (item.kind === 'image' || imageExts.includes(ext)) {
-          const sharp = require('sharp');
-          const data = await sharp(file, { animated: false }).rotate().resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
-          totalBytes += data.length;
-          if (totalBytes > 14 * 1024 * 1024) throw new Error('Project preview frames exceed the 14 MB total AI upload limit.');
-          form.append('referenceFiles', new Blob([data], { type: 'image/jpeg' }), path.basename(file, ext) + '-preview.jpg');
-          imageCount++;
+          const tile = await require('sharp')(file, { animated: false }).rotate().resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+          frameBuffers.push(tile);
+          visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: null });
         } else {
           const duration = Math.max(1, Math.min(7200, Number(item.duration) || 30));
           const timestamps = selected.has(item.id)
             ? [...new Set([duration * 0.15, duration * 0.5, duration * 0.85])]
             : [duration * 0.5];
-          for (let frame = 0; frame < timestamps.length && imageCount < 16; frame++) {
-            const output = path.join(tempDir, 'preview-' + imageCount + '.jpg');
+          for (let frame = 0; frame < timestamps.length && frameBuffers.length < 16; frame++) {
+            const output = path.join(tempDir, 'preview-' + frameBuffers.length + '.jpg');
             try {
               await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(timestamps[frame]), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', '-y', output]);
             } catch { continue; }
             if (!fs.existsSync(output)) continue;
-            const data = await fs.promises.readFile(output);
-            totalBytes += data.length;
-            if (totalBytes > 14 * 1024 * 1024) throw new Error('Project preview frames exceed the 14 MB total AI upload limit.');
-            form.append('referenceFiles', new Blob([data], { type: 'image/jpeg' }), path.basename(file, ext) + '-frame-' + (frame + 1) + '.jpg');
-            imageCount++;
+            const tile = await require('sharp')(output).resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+            frameBuffers.push(tile);
+            visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: Number(timestamps[frame].toFixed(2)) });
           }
         }
       }
+      if (frameBuffers.length) {
+        const rows = Math.ceil(frameBuffers.length / 4);
+        const sheet = await require('sharp')({ create: { width: 1280, height: rows * 320, channels: 3, background: '#111722' } })
+          .composite(frameBuffers.map((input, index) => ({ input, left: (index % 4) * 320, top: Math.floor(index / 4) * 320 })))
+          .jpeg({ quality: 82 }).toBuffer();
+        if (sheet.length > 14 * 1024 * 1024) throw new Error('Visual reference contact sheet exceeds the 14 MB upload limit.');
+        form.append('referenceFiles', new Blob([sheet], { type: 'image/jpeg' }), 'project-reference-contact-sheet.jpg');
+      }
+      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples }));
       let response;
       try {
         response = await fetch(target, { method: 'POST', headers: { authorization: 'Bearer ' + accessToken }, body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
