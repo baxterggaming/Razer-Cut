@@ -88,6 +88,7 @@ export default {
       task: payload.task,
       prompt: payload.prompt.slice(0, 4000),
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
+      visualSamples: Array.isArray(payload.visualSamples) ? payload.visualSamples.slice(0, 16).map(sample => ({ mediaId: String(sample.mediaId || "").slice(0, 100), name: String(sample.name || "").slice(0, 120), timestamp: Number.isFinite(Number(sample.timestamp)) ? Number(sample.timestamp) : null })) : [],
       media: payload.media.slice(0, 80).map(item => ({ id: String(item.id).slice(0, 100), name: String(item.name).slice(0, 140), kind: String(item.kind).slice(0, 20), duration: Math.max(0, Math.min(7200, Number(item.duration) || 0)), width: Number(item.width) || 0, height: Number(item.height) || 0 })),
       timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, color: clip.color || {} })) : [] }))
     };
@@ -107,7 +108,7 @@ export default {
       "Do not claim transitions, keyframes, compositing or exported overlays were applied; they are not supported.",
       "B-roll suggestions are search terms only; do not invent links, downloads or licenses.",
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
-      "The attached image, if present, is one still frame. Do not infer motion or audio from it."
+      "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
     ].join("\n");
     const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [{ type: "add_clip", mediaId: "existing media ID", track: "video", timelineStart: 0, sourceStart: 0, sourceEnd: 5 }], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;
