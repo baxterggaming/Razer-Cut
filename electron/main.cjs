@@ -53,6 +53,30 @@ app.whenReady().then(()=>{
       event.sender.send('export:progress',{percent:100,message:'Export complete'});return {canceled:false,filePath:save.filePath};
     }finally{await fs.promises.rm(tempDir,{recursive:true,force:true});}
   });
+  ipcMain.handle('project:save', async (_, payload, currentPath) => {
+    let filePath = currentPath;
+    if (!filePath) {
+      const result = await dialog.showSaveDialog(win, { title: 'Save Razer Cut project', defaultPath: path.join(app.getPath('videos'), 'Untitled-Project.rcut'), filters: [{ name: 'Razer Cut Project', extensions: ['rcut'] }] });
+      if (result.canceled || !result.filePath) return { canceled: true };
+      filePath = result.filePath;
+    }
+    await fs.promises.writeFile(filePath, JSON.stringify({ ...payload, savedAt: new Date().toISOString() }, null, 2), 'utf8');
+    return { canceled: false, filePath, name: path.basename(filePath) };
+  });
+  ipcMain.handle('project:open', async () => {
+    const result = await dialog.showOpenDialog(win, { title: 'Open Razer Cut project', properties: ['openFile'], filters: [{ name: 'Razer Cut Project', extensions: ['rcut', 'json'] }] });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    const filePath = result.filePaths[0];
+    const raw = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
+    if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks)) throw new Error('This file is not a valid Razer Cut project.');
+    const restore = item => {
+      const exists = item && item.path && fs.existsSync(item.path);
+      if (exists) mediaFiles.set(item.id, item.path);
+      return { ...item, missing: !exists, url: exists ? 'rcmedia://' + item.id + '/source' : '' };
+    };
+    const project = { ...raw, videos: (raw.videos || []).map(restore), images: (raw.images || []).map(restore), audioFiles: (raw.audioFiles || []).map(restore), tracks: raw.tracks.map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
+    return { canceled: false, filePath, name: path.basename(filePath), project };
+  });
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
   autoUpdater.on('update-available',()=>win?.webContents.send('updates:status','available'));
