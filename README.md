@@ -33,7 +33,7 @@ Included capabilities:
 - Video and image overlays are not composited into the final export yet.
 - Manual caption overlays are preview-only and are not burned into exported MP4 files.
 - Advanced multi-track compositing, transitions, keyframes, waveforms, and advanced audio mixing are not complete.
-- AI rough-cut generation and speech transcription are not connected to working AI services; do not rely on AI Edit as an implemented feature.
+- AI Edit now has a secure service integration, reference upload, validated timeline-plan engine, AI asset import, and Undo/Redo/Replace controls. A live AI service endpoint is not included or configured, so AI generation remains unavailable until a trusted backend implementing `AI-SERVICE.md` is connected.
 - Proxy generation, hardware-accelerated export controls, and YouTube publishing are not implemented.
 - Projects do not yet have automatic save/recovery.
 - The macOS build is not signed or notarized, and the Windows installer is not code-signed. The operating system may show security warnings.
