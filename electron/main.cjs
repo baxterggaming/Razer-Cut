@@ -73,7 +73,7 @@ app.whenReady().then(()=>{
       const file = mediaFiles.get(item.id);
       if (!file || !fs.existsSync(file)) throw new Error('An audio track source is missing. Re-import it and try again.');
       const raw = Number(item.volume);
-      return { file, volume: Math.max(0, Math.min(2, Number.isFinite(raw) ? raw : 1)), start: Math.max(0, Number(item.start) || 0), end: Math.max(0, Number(item.end) || 0), offsetMs: Math.max(0, Math.round(Number(item.offsetMs) || 0)) };
+      const start = Math.max(0, Number(item.start) || 0); const end = Math.max(0, Number(item.end) || 0); const duration = Math.max(0, end - start); const fadeIn = Math.max(0, Math.min(duration, Number(item.fadeIn) || 0)); const fadeOut = Math.max(0, Math.min(duration, Number(item.fadeOut) || 0)); return { file, volume: Math.max(0, Math.min(2, Number.isFinite(raw) ? raw : 1)), start, end, duration, fadeIn, fadeOut, offsetMs: Math.max(0, Math.round(Number(item.offsetMs) || 0)) };
     });
     const save = await dialog.showSaveDialog(win, { title: 'Export Razer Cut video', defaultPath: path.join(app.getPath('videos'), 'Razer-Cut-Export.mp4'), filters: [{ name: 'MP4 Video', extensions: ['mp4'] }] });
     if (save.canceled || !save.filePath) return { canceled: true };
@@ -173,7 +173,7 @@ app.whenReady().then(()=>{
         audio.forEach((item, index) => {
           const inputIndex = audioInputStart + index;
           const trim = 'atrim=start=' + item.start + (item.end > item.start ? ':end=' + item.end : '');
-          filters.push('[' + inputIndex + ':a]' + trim + ',asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=' + item.volume + ',adelay=' + item.offsetMs + '|' + item.offsetMs + '[aud' + index + ']');
+          let audioFilter = '[' + inputIndex + ':a]' + trim + ',asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=' + item.volume; if (item.fadeIn > 0) audioFilter += ',afade=t=in:st=0:d=' + item.fadeIn; if (item.fadeOut > 0) audioFilter += ',afade=t=out:st=' + Math.max(0, item.duration - item.fadeOut) + ':d=' + item.fadeOut; filters.push(audioFilter + ',adelay=' + item.offsetMs + '|' + item.offsetMs + '[aud' + index + ']');
         });
         filters.push('[abase]' + audio.map((_, index) => '[aud' + index + ']').join('') + 'amix=inputs=' + (audio.length + 1) + ':duration=first:dropout_transition=2[aout]');
       }
