@@ -122,7 +122,7 @@ app.whenReady().then(()=>{
         const gap = Math.max(0, item.timelineStart - timelineCursor);
         if (gap > 0.04) {
           const gapPart = path.join(tempDir, 'gap-' + String(i).padStart(4, '0') + '.mp4');
-          const gapArgs = ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=1920x1080:r=30:d=' + gap, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', gapPart];
+          const gapArgs = ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=' + dimensions.width + 'x' + dimensions.height + ':r=' + frameRate + ':d=' + gap, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', gapPart];
           await runFfmpeg(gapArgs); parts.push(gapPart); timelineCursor += gap;
         }
         const part = path.join(tempDir, 'part-' + String(i).padStart(4, '0') + '.mp4');
@@ -131,7 +131,7 @@ app.whenReady().then(()=>{
         const hasAudio = await detectAudio(item.file);
         args.push('-i', item.file);
         if (!hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
-        args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', 'eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation + ',scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p', '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
+        args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', 'eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation + ',scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2,fps=' + frameRate + ',format=yuv420p', '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
         event.sender.send('export:progress', { percent: Math.round(i / selected.length * 65), message: 'Preparing video clip ' + (i + 1) + ' of ' + selected.length });
         await runExportFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
       }
@@ -190,7 +190,7 @@ app.whenReady().then(()=>{
       finalArgs.push('-map', finalVideoLabel);
       if (audio.length) finalArgs.push('-map', '[aout]');
       else finalArgs.push('-map', '0:a:0?');
-      finalArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', save.filePath);
+      finalArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', save.filePath);
       event.sender.send('export:progress', { percent: 82, message: 'Rendering final video…' });
       await runExportFfmpeg(finalArgs);
       event.sender.send('export:progress', { percent: 100, message: 'Export complete' });
