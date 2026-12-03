@@ -8,9 +8,9 @@
   "scripts": {
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
     "build": "vite build",
-    "build:win": "npm run build && electron-builder --win nsis",
-    "build:mac": "npm run build && electron-builder --mac dmg zip",
-    "build:all": "npm run build && electron-builder --win nsis --mac dmg zip",
+    "build:win": "npm run build && electron-builder --win nsis --publish never",
+    "build:mac": "npm run build && electron-builder --mac dmg zip --publish never",
+    "build:all": "npm run build && electron-builder --win nsis --mac dmg zip --publish never",
     "icons": "node scripts/generate-icons.cjs",
     "postinstall": "electron-builder install-app-deps"
   },
@@ -37,9 +37,9 @@
     "directories": { "buildResources": "build", "output": "release" },
     "files": ["dist/**/*", "electron/**/*", "package.json"],
     "extraResources": [{ "from": "resources", "to": "resources", "filter": ["**/*"] }],
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "${productName}-${version}-${arch}.${ext}" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true },
-    "mac": { "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }, { "target": "zip", "arch": ["x64", "arm64"] }], "icon": "build/icon.icns", "category": "public.app-category.video" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }, { "target": "zip", "arch": ["x64", "arm64"] }], "category": "public.app-category.video" },
     "publish": [{ "provider": "github", "owner": "baxterggaming", "repo": "Razer-Cut" }
     ]
   }
