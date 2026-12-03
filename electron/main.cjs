@@ -199,6 +199,20 @@ app.whenReady().then(()=>{
     };
     return { ...project, videos: (project.videos || []).map(restore), images: (project.images || []).map(restore), audioFiles: (project.audioFiles || []).map(restore), tracks: (project.tracks || []).map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
   };
+  ipcMain.handle('captions:import-srt', async () => {
+    const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'SubRip subtitles', extensions: ['srt'] }] });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    const content = await fs.promises.readFile(result.filePaths[0], 'utf8');
+    if (content.length > 2 * 1024 * 1024) throw new Error('SRT file is larger than 2 MB.');
+    return { canceled: false, content, name: path.basename(result.filePaths[0]) };
+  });
+  ipcMain.handle('captions:export-srt', async (_, content) => {
+    if (typeof content !== 'string' || content.length > 2 * 1024 * 1024) throw new Error('Invalid SRT subtitle content.');
+    const result = await dialog.showSaveDialog(win, { defaultPath: 'Razer-Cut-Captions.srt', filters: [{ name: 'SubRip subtitles', extensions: ['srt'] }] });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    await fs.promises.writeFile(result.filePath, content, 'utf8');
+    return { canceled: false, filePath: result.filePath };
+  });
   ipcMain.handle('project:autosave', async (_, payload) => {
     if (!payload || payload.format !== 'RazerCutProject' || !Array.isArray(payload.tracks)) throw new Error('Invalid recovery project data.');
     const recoveryPath = path.join(app.getPath('userData'), 'recovery.rcut');
