@@ -14,10 +14,13 @@ jobs:
         include:
           - os: windows-latest
             command: npm run build:win
-            artifact: windows-installer
+            artifact: windows-x64
+          - os: macos-15-intel
+            command: npm run build:mac:x64
+            artifact: macos-intel
           - os: macos-latest
-            command: npm run build:mac
-            artifact: macos-installer
+            command: npm run build:mac:arm64
+            artifact: macos-apple-silicon
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -25,14 +28,13 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 22
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
       - name: Generate icons when logo is available
         shell: bash
         run: |
-          if [ -f build/logo.png ]; then npm run icons; else echo "Using default Electron icon until build/logo.png is added"; fi
+          if [ -f build/logo.png ]; then npm run icons; else echo "Using standard app icon until the official logo asset is added"; fi
       - name: Build installers
         run: ${{ matrix.command }}
       - name: Upload installer artifacts
