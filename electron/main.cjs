@@ -45,6 +45,14 @@ function runFfmpeg(args) {
 }
 app.whenReady().then(()=>{
   protocol.handle('rcmedia',request=>{const id=new URL(request.url).hostname;const file=mediaFiles.get(id);if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});return net.fetch(pathToFileURL(file).toString());});
+  ipcMain.handle('media:relink',async(_,id,kind)=>{
+    if(typeof id!=='string'||!id)throw new Error('Invalid media reference.');
+    const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
+    const result=await dialog.showOpenDialog(win,{title:'Relink missing media',properties:['openFile'],filters});
+    if(result.canceled||!result.filePaths[0])return {canceled:true};
+    const file=result.filePaths[0];mediaFiles.set(id,file);
+    return {canceled:false,path:file,filePath:file,name:path.basename(file),size:fs.statSync(file).size,url:'rcmedia://'+id+'/source'};
+  });
   ipcMain.handle('media:pick',async(_,kind)=>{
     const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
     const result=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters});if(result.canceled)return [];
