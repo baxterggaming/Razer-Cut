@@ -75,7 +75,7 @@ app.whenReady().then(()=>{
       const start = Math.max(0, Number(clip.start) || 0);
       const end = Math.max(0, Number(clip.end) || 0);
       if (end <= start) throw new Error('A video clip has an invalid source range.');
-      return { file, start, end, timelineStart: Math.max(0, Number(clip.timelineStart) || 0), brightness: Math.max(-1, Math.min(1, Number(color.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(color.contrast ?? 1))), saturation: Math.max(0, Math.min(3, Number(color.saturation ?? 1))) };
+      const duration = end - start;\n      const fadeIn = Math.max(0, Math.min(duration, Number(clip.fadeIn) || 0));\n      const fadeOut = Math.max(0, Math.min(duration, Number(clip.fadeOut) || 0));\n      return { file, start, end, fadeIn, fadeOut, timelineStart: Math.max(0, Number(clip.timelineStart) || 0), brightness: Math.max(-1, Math.min(1, Number(color.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(color.contrast ?? 1))), saturation: Math.max(0, Math.min(3, Number(color.saturation ?? 1))) };
     }).sort((a, b) => a.timelineStart - b.timelineStart);
     const audio = audioClips.map(item => {
       const file = mediaFiles.get(item.id);
@@ -131,7 +131,7 @@ app.whenReady().then(()=>{
         const hasAudio = await detectAudio(item.file);
         args.push('-i', item.file);
         if (!hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
-        args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', 'eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation + ',scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2,fps=' + frameRate + ',format=yuv420p', '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
+        args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', ['eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation, 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease', 'pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2', 'fps=' + frameRate, ...(item.fadeIn > 0 ? ['fade=t=in:st=0:d=' + item.fadeIn] : []), ...(item.fadeOut > 0 ? ['fade=t=out:st=' + Math.max(0, (item.end - item.start) - item.fadeOut) + ':d=' + item.fadeOut] : []), 'format=yuv420p'].join(','), '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
         event.sender.send('export:progress', { percent: Math.round(i / selected.length * 65), message: 'Preparing video clip ' + (i + 1) + ' of ' + selected.length });
         await runExportFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
       }
