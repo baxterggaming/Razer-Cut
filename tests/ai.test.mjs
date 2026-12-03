@@ -36,3 +36,8 @@ test('applies AI color and move operations without treating null values as zero'
   assert.equal(result[0].clips[0].color.contrast, 1.2);
   assert.equal(result[0].clips[0].color.saturation, 1);
 });
+
+test('rejects AI clips that exceed known source duration or use an incompatible track', () => {
+  assert.throws(() => validateAIPlan({ operations: [{ type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 0, sourceStart: 0, sourceEnd: 21 }] }, media), /source media duration/);
+  assert.throws(() => validateAIPlan({ operations: [{ type: 'add_clip', mediaId: 'video-1', track: 'audio', timelineStart: 0, sourceStart: 0, sourceEnd: 8 }] }, media), /video or overlay/);
+});
