@@ -1,14 +1,18 @@
 name: Build Razer Cut installers
+
 concurrency:
   group: razer-cut-release-${{ github.ref }}
   cancel-in-progress: true
+
 on:
   push:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   build:
     strategy:
@@ -18,12 +22,9 @@ jobs:
           - os: windows-latest
             command: npm run build:win
             artifact: windows-x64
-          - os: macos-15-intel
-            command: npm run build:mac:x64
-            artifact: macos-intel
           - os: macos-latest
-            command: npm run build:mac:arm64
-            artifact: macos-apple-silicon
+            command: npm run build:mac:universal
+            artifact: macos-universal
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -39,7 +40,7 @@ jobs:
         run: test -s build/icon.ico && test -s build/icon.icns
       - name: Build installers
         run: ${{ matrix.command }}
-      - name: Upload installer-only artifacts
+      - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: razer-cut-${{ matrix.artifact }}
@@ -51,6 +52,7 @@ jobs:
             release/latest*.yml
           if-no-files-found: error
           retention-days: 30
+
   publish:
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -64,9 +66,22 @@ jobs:
       - name: Publish Razer Cut release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.3
+          tag_name: v0.3.4
           target_commitish: main
-          name: Razer Cut v0.3.3
+          name: Razer Cut v0.3.4
+          body: |
+            ## Razer Cut v0.3.4
+
+            ### Downloads
+            - **Windows:** Razer-Cut-0.3.4-x64.exe
+            - **macOS Universal:** Razer-Cut-0.3.4-mac-universal.dmg (Intel + Apple Silicon)
+
+            The macOS Universal build is intended to run on both Intel and Apple Silicon Macs.
+
+            ### Installation
+            See the repository README for Windows and macOS installation steps.
+
+            This is a prerelease build. macOS signing and notarization are not configured, so macOS may show a security warning on first launch.
           draft: false
           prerelease: true
           make_latest: false
