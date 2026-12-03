@@ -23,7 +23,8 @@ export default function App() {
   const [selectedClip,setSelectedClip]=useState(null), [playing,setPlaying]=useState(false), [playhead,setPlayhead]=useState(0);
   const previewRef=React.useRef(null);
   const media=tab==='Videos'?videos:tab==='Images'?images:audioFiles;
-  const [timelineZoom,setTimelineZoom]=useState(1);\n  const timelineScale=Math.max(60,sequenceDuration(tracks))/timelineZoom;
+  const [timelineZoom,setTimelineZoom]=useState(1);
+  const timelineScale=Math.max(60,sequenceDuration(tracks))/timelineZoom;
   const activeCaption=tracks[3]?.clips?.find(c=>playhead>=timelineStart(c)&&playhead<timelineEnd(c));
   const activeOverlay=tracks[1]?.clips?.find(c=>playhead>=timelineStart(c)&&playhead<timelineEnd(c)&&['image','video'].includes(c.kind));
   const overlayVideoRef=React.useRef(null);
