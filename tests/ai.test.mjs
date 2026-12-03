@@ -41,3 +41,8 @@ test('rejects AI clips that exceed known source duration or use an incompatible 
   assert.throws(() => validateAIPlan({ operations: [{ type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 0, sourceStart: 0, sourceEnd: 21 }] }, media), /source media duration/);
   assert.throws(() => validateAIPlan({ operations: [{ type: 'add_clip', mediaId: 'video-1', track: 'audio', timelineStart: 0, sourceStart: 0, sourceEnd: 8 }] }, media), /video or overlay/);
 });
+
+test('rejects overlapping AI edits on the primary video track', () => {
+  const existing = tracks.map((track, i) => ({ ...track, clips: i === 0 ? [{ id: 'video-1', clipId: 'existing', kind: 'video', timelineStart: 0, start: 0, end: 5, duration: 5 }] : [] }));
+  assert.throws(() => applyAIPlan(existing, media, { operations: [{ type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 3, sourceStart: 0, sourceEnd: 4 }] }), /overlaps primary video clips/);
+});
