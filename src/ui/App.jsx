@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { clipDuration, sequenceDuration, timelineEnd, timelineStart } from '../core/timeline.mjs';
 import { Aperture, AudioLines, Bot, Check, ChevronDown, Clapperboard, Clock3, Command, Download, Film, FolderOpen, Gauge, Image as ImageIcon, Layers3, MonitorPlay, MoreHorizontal, MousePointer2, Play, Plus, Scissors, Settings2, Sparkles, Save, Undo2, Redo2, Upload, WandSparkles, X } from 'lucide-react';
 
 const workspaces = ['Media','Cut / Edit','Fusion / VFX','Color','Fairlight / Audio','Deliver / Export'];
@@ -12,23 +13,36 @@ export default function App() {
   const [selectedClip,setSelectedClip]=useState(null), [playing,setPlaying]=useState(false), [playhead,setPlayhead]=useState(0);
   const previewRef=React.useRef(null);
   const media=tab==='Videos'?videos:tab==='Images'?images:audioFiles;
+  const timelineScale=Math.max(60,sequenceDuration(tracks));
   const [version,setVersion]=useState('0.3.3'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
-  async function importMedia(kind){ const files=await window.razerCut?.pickMedia?.(kind); if(!files?.length)return; if(kind==='video')setVideos(v=>[...v,...files]);else if(kind==='audio')setAudioFiles(v=>[...v,...files]);else setImages(v=>[...v,...files]); }
+  async function inspectMedia(item){
+    if(item.kind==='image')return {...item,duration:5};
+    const element=document.createElement(item.kind==='audio'?'audio':'video');
+    element.preload='metadata';element.src=item.url;
+    return new Promise(resolve=>{
+      const finish=()=>{const duration=Number.isFinite(element.duration)?element.duration:0;resolve({...item,duration,width:element.videoWidth||0,height:element.videoHeight||0});element.removeAttribute('src');element.load();};
+      element.onloadedmetadata=finish;element.onerror=()=>resolve({...item,duration:0});
+    });
+  }
+  async function importMedia(kind){const files=await window.razerCut?.pickMedia?.(kind);if(!files?.length)return;const enriched=await Promise.all(files.map(inspectMedia));if(kind==='video')setVideos(v=>[...v,...enriched]);else if(kind==='audio')setAudioFiles(v=>[...v,...enriched]);else setImages(v=>[...v,...enriched]);}
   function applyTracks(next){setHistory(h=>[...h.slice(-49),tracks]);setFuture([]);setTracks(next);}
   function undo(){if(!history.length)return;const previous=history[history.length-1];setFuture([...future,tracks].slice(-50));setTracks(previous);setHistory(history.slice(0,-1));const selected=previous.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Undo');}
   function redo(){if(!future.length)return;const next=future[future.length-1];setHistory([...history,tracks].slice(-50));setTracks(next);setFuture(future.slice(0,-1));const selected=next.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Redo');}
-  function addToTimeline(item){const lane=item.kind==='audio'?2:item.kind==='image'?1:0;const clip={...item,clipId:crypto.randomUUID(),at:tracks[lane].clips.length*18,start:0,end:0,volume:1};applyTracks(tracks.map((track,i)=>i===lane?{...track,clips:[...track.clips,clip]}:track));setSelectedClip(clip);setPlaying(false);setPlayhead(0);}
+  function addToTimeline(item,requestedStart=null){const lane=item.kind==='audio'?2:item.kind==='image'?1:0;const duration=Number(item.duration)||(item.kind==='image'?5:0);const position=requestedStart===null?Math.max(0,...tracks[lane].clips.map(timelineEnd)):Math.max(0,requestedStart);const clip={...item,clipId:crypto.randomUUID(),timelineStart:position,at:position,start:0,end:duration,duration,volume:1};applyTracks(tracks.map((track,i)=>i===lane?{...track,clips:[...track.clips,clip]}:track));setSelectedClip(clip);setPlaying(false);setPlayhead(position);}
   function handleTimelineDrop(event,targetTrack){
     event.preventDefault();
     const raw=event.dataTransfer.getData('text/plain');
     if(!raw)return;
     let payload;
     try{payload=JSON.parse(raw);}catch{return;}
+    const rect=event.currentTarget.getBoundingClientRect();
+    const fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/Math.max(1,rect.width)));
+    const dropTime=fraction*timelineScale;
     if(payload.type==='media'){
       const lane=payload.item?.kind==='audio'?2:payload.item?.kind==='image'?1:0;
       if(lane!==targetTrack){setUpdate('Drop videos on V1, images on V2, and audio on A1');return;}
-      addToTimeline(payload.item);
+      addToTimeline(payload.item,dropTime);
       return;
     }
     if(payload.type!=='clip')return;
@@ -40,11 +54,9 @@ export default function App() {
     if(targetTrack!==allowed){setUpdate('This media type belongs on a different track');return;}
     const next=tracks.map(t=>({...t,clips:[...t.clips]}));
     next[fromTrack].clips=next[fromTrack].clips.filter(c=>c.clipId!==clipId);
-    const rect=event.currentTarget.getBoundingClientRect();
-    const fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/Math.max(1,rect.width)));
-    const insertAt=Math.max(0,Math.min(next[targetTrack].clips.length,Math.round(fraction*(next[targetTrack].clips.length+1))));
-    next[targetTrack].clips.splice(insertAt,0,moving);
-    next[targetTrack].clips=next[targetTrack].clips.map((c,i)=>({...c,at:i*18}));
+    moving.timelineStart=dropTime;moving.at=dropTime;
+    next[targetTrack].clips.push(moving);
+    next[targetTrack].clips.sort((a,b)=>(a.timelineStart||0)-(b.timelineStart||0));
     applyTracks(next);
     setSelectedClip(moving);
     setUpdate('Timeline clips reordered');
@@ -73,7 +85,7 @@ export default function App() {
       <section className="center-panel"><div className="viewer-toolbar"><div><span className="eyebrow">SOURCE / PROGRAM</span><b>Preview Monitor</b></div><div className="viewer-controls"><select value={resolution} onChange={e=>setResolution(e.target.value)}><option>Full</option><option>1/2</option><option>1/4 Proxy</option><option>1/8 Proxy</option></select><span>00:00:00:00</span><button className="icon-btn"><MoreHorizontal size={18}/></button></div></div>
         <div className="preview"><div className="preview-grid"></div>{selectedClip?.kind==='video'?<video key={selectedClip.clipId||selectedClip.id} ref={previewRef} className="preview-video" src={selectedClip.url} controls playsInline onLoadedMetadata={e=>{const v=e.currentTarget;if(selectedClip.start)v.currentTime=selectedClip.start;if(!selectedClip.end)updateSelectedClip({end:v.duration});}} onTimeUpdate={e=>{const v=e.currentTarget;setPlayhead(v.currentTime);if(selectedClip.end&&v.currentTime>=selectedClip.end){v.pause();v.currentTime=selectedClip.end;}}} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)}/>:selectedClip?.kind==='image'?<img className="preview-image" src={selectedClip.url} alt={selectedClip.name}/>:selectedClip?.kind==='audio'?<div className="preview-content"><div className="preview-logo"><AudioLines size={35}/></div><h2>AUDIO CLIP<br/><span>SELECTED</span></h2><p>{selectedClip.name}</p><audio className="audio-preview" src={selectedClip.url} controls onLoadedMetadata={e=>{if(!selectedClip.end)updateSelectedClip({end:e.currentTarget.duration});}}/></div>:<div className="preview-content"><div className="preview-logo"><img src="./logo.png" alt="Razer Cut"/></div><h2>YOUR NEXT CUT<br/><span>STARTS HERE.</span></h2><p>Import footage or let AI build your first rough cut.</p><button className="primary" onClick={()=>setShowStart(true)}><Plus size={15}/> New Project</button></div>}<span className="preview-time">{selectedClip?.kind==='video'?'VIDEO PREVIEW':selectedClip?.kind==='audio'?'AUDIO PREVIEW':'00:00:00:00'}</span><span className="preview-quality">{resolution}</span></div>
         <div className="transport">{selectedClip?.kind==='audio'&&selectedClip?.clipId&&<label className="volume-control">Volume <input type="range" min="0" max="2" step="0.05" value={selectedClip.volume??1} onChange={e=>updateSelectedClip({volume:Number(e.target.value)})}/></label>}<button title="Undo (Ctrl+Z)" onClick={undo} disabled={!history.length}><Undo2 size={16}/></button><button title="Play / pause selected video" onClick={()=>{const v=previewRef.current;if(v){if(v.paused)v.play().catch(()=>{});else v.pause();}}} disabled={selectedClip?.kind!=='video'}>{playing?<span>Ⅱ</span>:<Play size={18} fill="currentColor"/>}</button><button title="Redo (Ctrl+Y)" onClick={redo} disabled={!future.length}><Redo2 size={16}/></button><span>{selectedClip?.name||'00:00:00:00'}</span><span className="spacer"/><button><Settings2 size={16}/></button></div>
-        <div className="timeline"><div className="timeline-top"><div className="timeline-title"><span className="eyebrow">TIMELINE</span><b>Sequence 01</b></div><div className="timeline-actions"><button onClick={splitSelectedClip} disabled={!selectedClip?.clipId||selectedClip?.kind!=='video'}><Scissors size={14}/> Split at playhead</button><button onClick={()=>trimSelectedClip('start')} disabled={!selectedClip?.clipId||selectedClip?.kind!=='video'}>Trim start</button><button onClick={()=>trimSelectedClip('end')} disabled={!selectedClip?.clipId||selectedClip?.kind!=='video'}>Trim end</button><button onClick={removeSelectedClip} disabled={!selectedClip?.clipId}><X size={13}/> Remove</button></div></div><div className="ruler"><span>00:00</span><span>00:10</span><span>00:20</span><span>00:30</span><span>00:40</span><span>00:50</span></div>{tracks.map((track,i)=><div className="track" key={track.name}><div className="track-label"><i style={{background:track.color}}/>{track.name}</div><div className="track-content" onDragOver={e=>e.preventDefault()} onDrop={e=>handleTimelineDrop(e,i)}>{track.clips.map((clip,j)=><button draggable onDragStart={e=>e.dataTransfer.setData('text/plain',JSON.stringify({type:'clip',clipId:clip.clipId,fromTrack:i}))} className={'clip '+(selectedClip?.clipId===clip.clipId?'clip-selected':'')} key={clip.clipId||clip.id+j} onClick={()=>{setSelectedClip(clip);setPlaying(false);}} style={{left:(clip.at||0)+'%',background:track.color+'33',borderColor:track.color}}><span>{clip.name}</span></button>)}{track.clips.length===0&&<span className="track-placeholder">{i===0?'Drop video clips here':i===3?'Captions appear here':'Drop media here'}</span>}</div></div>)}</div>
+        <div className="timeline"><div className="timeline-top"><div className="timeline-title"><span className="eyebrow">TIMELINE</span><b>Sequence 01</b></div><div className="timeline-actions"><button onClick={splitSelectedClip} disabled={!selectedClip?.clipId||selectedClip?.kind!=='video'}><Scissors size={14}/> Split at playhead</button><button onClick={()=>trimSelectedClip('start')} disabled={!selectedClip?.clipId||selectedClip?.kind!=='video'}>Trim start</button><button onClick={()=>trimSelectedClip('end')} disabled={!selectedClip?.clipId||selectedClip?.kind!=='video'}>Trim end</button><button onClick={removeSelectedClip} disabled={!selectedClip?.clipId}><X size={13}/> Remove</button></div></div><div className="ruler"><span>00:00</span><span>00:10</span><span>00:20</span><span>00:30</span><span>00:40</span><span>00:50</span></div>{tracks.map((track,i)=><div className="track" key={track.name}><div className="track-label"><i style={{background:track.color}}/>{track.name}</div><div className="track-content" onDragOver={e=>e.preventDefault()} onDrop={e=>handleTimelineDrop(e,i)}>{track.clips.map((clip,j)=><button draggable onDragStart={e=>e.dataTransfer.setData('text/plain',JSON.stringify({type:'clip',clipId:clip.clipId,fromTrack:i}))} className={'clip '+(selectedClip?.clipId===clip.clipId?'clip-selected':'')} key={clip.clipId||clip.id+j} onClick={()=>{setSelectedClip(clip);setPlaying(false);}} style={{left:((timelineStart(clip)/timelineScale)*100)+'%',width:Math.max(2,(clipDuration(clip)/timelineScale)*100)+'%',background:track.color+'33',borderColor:track.color}}><span>{clip.name}</span></button>)}{track.clips.length===0&&<span className="track-placeholder">{i===0?'Drop video clips here':i===3?'Captions appear here':'Drop media here'}</span>}</div></div>)}</div>
         <nav className="workspace-nav">{workspaces.map((w,i)=><button className={workspace===w?'current':''} onClick={()=>setWorkspace(w)} key={w}>{[<Layers3/>,<Scissors/>,<WandSparkles/>,<Aperture/>,<AudioLines/>,<Download/>][i]}<span>{w}</span></button>)}</nav>
       </section>
       {assistant&&<aside className="assistant-panel"><div className="assistant-head"><div className="assistant-title"><div className="ai-mark"><Sparkles size={16}/></div><div><b>AI Assistant</b><small>RAZER INTELLIGENCE</small></div></div><button className="icon-btn" onClick={()=>setAssistant(false)}><X size={16}/></button></div><div className="assistant-body"><div className="ai-welcome"><div className="ai-orb"><Bot size={25}/></div><h3>Your creative co-pilot.</h3><p>Describe the edit you want, share a reference link, or attach media. Your timeline stays editable.</p></div><div className="suggestion"><Sparkles size={14}/><span>Build a cinematic rough cut from my footage</span></div><div className="suggestion"><Clapperboard size={14}/><span>Generate bold animated captions</span></div><div className="suggestion"><Aperture size={14}/><span>Suggest a cinematic color direction</span></div></div><div className="assistant-compose"><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Tell Razer Cut what to create…"/><div className="compose-bottom"><button className="icon-btn"><Plus size={16}/></button><button className="send" onClick={()=>{setPrompt('');setUpdate('AI services are not connected yet');}}><Sparkles size={15}/> Send</button></div></div></aside>}
