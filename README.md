@@ -19,7 +19,7 @@ v0.4.0 is a focused early-access milestone, not the final v1.0.0 feature set.
 Included capabilities:
 - Import local video, image, and audio files.
 - Organize video, overlay/image, audio, and caption lanes on a timeline.
-- Move clips, split and trim video clips, and use undo/redo for timeline edits.
+- Move clips with magnetic snapping to nearby edit points, split and trim video clips, prevent accidental V1 overlaps, and use undo/redo for timeline edits.
 - Preview imported media and play sequential video clips.
 - Add and edit manual caption clips for the preview.
 - Adjust brightness, contrast, and saturation for video clips.
