@@ -319,7 +319,7 @@ app.whenReady().then(()=>{
     await fs.promises.writeFile(filePath, data);
     const id = require('node:crypto').randomUUID();
     mediaFiles.set(id, filePath);
-    return { id, name: path.basename(filePath), path: filePath, url: 'rcmedia://' + id + '/source', kind, size: data.length, duration: Number(asset.duration) || (kind === 'image' ? 5 : 0), aiGenerated: true, license: String(asset.license || 'License details not supplied by AI service') };
+    return { id, name: path.basename(filePath), path: filePath, url: 'rcmedia://' + id + '/source', kind, size: data.length, duration: Number(asset.duration) || (kind === 'image' ? 5 : 0), aiGenerated: true, license: String(asset.license || 'License details not supplied by AI service'), attribution: String(asset.attribution || 'Creator not listed'), licenseUrl: String(asset.licenseUrl || ''), sourceUrl: String(asset.sourceUrl || '') };
   });
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
