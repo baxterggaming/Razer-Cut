@@ -5,6 +5,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+function getFfmpegPath() {
+  const binary = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  const bundled = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'resources'), 'ffmpeg', process.platform + '-' + process.arch, binary);
+  if (fs.existsSync(bundled)) return bundled;
+  if (!app.isPackaged) {
+    const developmentBinary = require('ffmpeg-static');
+    if (developmentBinary && fs.existsSync(developmentBinary)) return developmentBinary;
+  }
+  throw new Error('The FFmpeg binary for ' + process.platform + ' ' + process.arch + ' is missing.');
+}
 autoUpdater.allowPrerelease = true;
 let win;
 const mediaFiles = new Map();
@@ -17,7 +27,7 @@ function createWindow() {
 }
 function detectAudio(file) {
   return new Promise(resolve => {
-    const child = spawn(require('ffmpeg-static'), ['-hide_banner', '-i', file], { windowsHide: true });
+    const child = spawn(getFfmpegPath(), ['-hide_banner', '-i', file], { windowsHide: true });
     let output = '';
     child.stderr.on('data', chunk => { output += chunk.toString(); if (output.length > 24000) output = output.slice(-24000); });
     child.on('error', () => resolve(false));
@@ -26,7 +36,7 @@ function detectAudio(file) {
 }
 function runFfmpeg(args) {
   return new Promise((resolve,reject)=>{
-    const ffmpegPath=require('ffmpeg-static');
+    const ffmpegPath=getFfmpegPath();
     if(!ffmpegPath)return reject(new Error('FFmpeg binary was not found.'));
     const child=spawn(ffmpegPath,args,{windowsHide:true});let stderr='';
     child.stderr.on('data',chunk=>{stderr+=chunk.toString();if(stderr.length>12000)stderr=stderr.slice(-12000);});
