@@ -68,7 +68,7 @@ npm run build:mac:universal
 
 ## Auto-updates
 
-Packaged builds check GitHub Releases for updates. The release workflow publishes only when a version tag matching `package.json` (for example, `v0.4.0`) is pushed after platform build jobs succeed.
+Packaged builds check GitHub Releases for updates. After a version-matched release candidate is merged into `main`, the workflow builds both installers and automatically creates a prerelease tag matching `package.json` (for example, `v0.4.0`) once both platform builds pass. Pushing a matching version tag manually is also supported.
 
 ## Third-party media engine
 
