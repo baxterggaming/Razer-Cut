@@ -58,8 +58,10 @@ app.whenReady().then(()=>{
     const result=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters});if(result.canceled)return [];
     return result.filePaths.map(file=>{const id=require('node:crypto').randomUUID();mediaFiles.set(id,file);return {id,name:path.basename(file),path:file,url:'rcmedia://'+id+'/source',kind,size:fs.statSync(file).size};});
   });
-  ipcMain.handle('export:mp4', async (event, clips, audioClips = [], overlayClips = []) => {
+  ipcMain.handle('export:mp4', async (event, clips, audioClips = [], overlayClips = [], exportOptions = {}) => {
     if (!Array.isArray(clips) || !clips.length) throw new Error('Add video clips to the timeline before exporting.');
+    const dimensions = exportOptions.resolution === '720p' ? { width: 1280, height: 720 } : { width: 1920, height: 1080 };
+    const crf = exportOptions.quality === 'draft' ? 26 : exportOptions.quality === 'high' ? 17 : 20;
     const selected = clips.map(clip => {
       const file = mediaFiles.get(clip.id);
       if (!file || !fs.existsSync(file)) throw new Error('A timeline clip is missing its source. Re-import it and try again.');
@@ -114,7 +116,7 @@ app.whenReady().then(()=>{
         const gap = Math.max(0, item.timelineStart - timelineCursor);
         if (gap > 0.04) {
           const gapPart = path.join(tempDir, 'gap-' + String(i).padStart(4, '0') + '.mp4');
-          const gapArgs = ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=1920x1080:r=30:d=' + gap, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', gapPart];
+          const gapArgs = ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=1920x1080:r=30:d=' + gap, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', gapPart];
           await runFfmpeg(gapArgs); parts.push(gapPart); timelineCursor += gap;
         }
         const part = path.join(tempDir, 'part-' + String(i).padStart(4, '0') + '.mp4');
@@ -123,7 +125,7 @@ app.whenReady().then(()=>{
         const hasAudio = await detectAudio(item.file);
         args.push('-i', item.file);
         if (!hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
-        args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', 'eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation + ',scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p', '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
+        args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', 'eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation + ',scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p', '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
         event.sender.send('export:progress', { percent: Math.round(i / selected.length * 65), message: 'Preparing video clip ' + (i + 1) + ' of ' + selected.length });
         await runFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
       }
@@ -159,7 +161,7 @@ app.whenReady().then(()=>{
           const opacity = Math.max(0, Math.min(1, Number(item.opacity ?? 1)));
           const x = Math.max(-50, Math.min(50, Number(item.x) || 0));
           const y = Math.max(-50, Math.min(50, Number(item.y) || 0));
-          const baseScale = item.kind === 'video' ? '960:540' : '1920:1080';
+          const baseScale = item.kind === 'video' ? Math.round(dimensions.width/2) + ':' + Math.round(dimensions.height/2) : dimensions.width + ':' + dimensions.height;
           const prep = '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=' + baseScale + ':force_original_aspect_ratio=decrease,scale=trunc(iw*' + scale + '/2)*2:trunc(ih*' + scale + '/2)*2,format=rgba,colorchannelmixer=aa=' + opacity + '[' + overlayLabel + ']';
           filters.push(prep);
           const overlayX = '(W-w)/2+W*' + (x/100);
