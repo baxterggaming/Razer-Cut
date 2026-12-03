@@ -67,6 +67,7 @@ app.whenReady().then(()=>{
     const runExportFfmpeg = args => { if (exportCancelRequested) return Promise.reject(new Error('Export cancelled.')); return runFfmpeg(args, child => { activeExportChild = child; }); };
     const dimensions = exportOptions.resolution === '720p' ? { width: 1280, height: 720 } : { width: 1920, height: 1080 };
     const crf = exportOptions.quality === 'draft' ? 26 : exportOptions.quality === 'high' ? 17 : 20;
+    const frameRate = ['24','30','60'].includes(String(exportOptions.frameRate)) ? Number(exportOptions.frameRate) : 30;
     const selected = clips.map(clip => {
       const file = mediaFiles.get(clip.id);
       if (!file || !fs.existsSync(file)) throw new Error('A timeline clip is missing its source. Re-import it and try again.');
