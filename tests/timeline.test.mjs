@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildExportPlan, clipDuration, findVideoAtTime, sequenceDuration, sortClips, timelineEnd } from '../src/core/timeline.mjs';
+import { buildExportPlan, clipDuration, findVideoAtTime, formatSRT, parseSRT, sequenceDuration, sortClips, timelineEnd } from '../src/core/timeline.mjs';
 const tracks = [
   { clips: [
     { id: 'b', kind: 'video', timelineStart: 4, sourceIn: 2, sourceOut: 7 },
