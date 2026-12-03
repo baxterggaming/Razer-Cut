@@ -2,36 +2,37 @@
 
 **A professional AI-assisted video editor built by BluFPS.**
 
-Razer Cut is a cross-platform desktop video-editing project targeting Windows and macOS.
+Razer Cut is a cross-platform desktop video-editing application targeting Windows and macOS.
 
-## Download
+## Current release
 
-Open the [Releases page](https://github.com/baxterggaming/Razer-Cut/releases) and download the latest build:
+The current published build is **v0.3.5**. It is an early-stage editing foundation, not the finished v1.0.0 product.
 
-- **Windows 10/11 (64-bit):** `Razer-Cut-0.3.5-x64.exe`
-- **macOS (one Universal build):** `Razer-Cut-0.3.5-mac-universal.dmg`
+- **Windows 10/11 (64-bit):** [Download v0.3.5](https://github.com/baxterggaming/Razer-Cut/releases/download/v0.3.5/Razer.Cut-0.3.5-x64.exe)
+- **macOS Universal (Intel + Apple Silicon):** [Download v0.3.5](https://github.com/baxterggaming/Razer-Cut/releases/download/v0.3.5/Razer.Cut-0.3.5-mac-universal.dmg)
+- [All GitHub releases](https://github.com/baxterggaming/Razer-Cut/releases)
 
-The single macOS Universal installer supports both Intel Macs and Apple Silicon Macs (M1/M2/M3/M4). It includes separate native FFmpeg binaries for each processor family, selected automatically by the app.
+The Universal Mac installer includes separate native FFmpeg binaries for Intel and Apple Silicon, selected automatically by the app.
 
-## Installation instructions
+## v1.0.0 development
 
-### Windows
+The finished product target is **Razer Cut v1.0.0**. Work is tracked on the `v1.0.0-development` branch.
 
-1. Download `Razer-Cut-0.3.5-x64.exe` from Releases.
-2. Open the downloaded installer.
-3. If Windows displays an unrecognized-publisher warning, verify that the file came from this official repository before choosing **More info → Run anyway**. This build is not code-signed.
-4. Choose an installation folder and complete setup.
-5. Launch **Razer Cut** from the desktop shortcut or Start menu.
+The v1.0.0 goal is a complete, dependable desktop editor with:
+- A real multi-track timeline whose preview and exported video stay in sync.
+- Reliable project save/reopen, autosave/recovery, and missing-media relinking.
+- Video, image, audio, title, overlay, and caption editing.
+- Clip trimming, splitting, moving, snapping, undo/redo, and practical transitions.
+- Color and audio controls that affect both preview and final export.
+- Working AI-assisted rough-cut and caption workflows, not placeholder controls.
+- Actual proxy generation and useful export presets.
+- Windows and Universal Mac builds with automated release checks.
 
-### macOS (Intel and Apple Silicon)
+See [V1.0.0-ROADMAP.md](V1.0.0-ROADMAP.md) for the required feature list and release gates. A successful installer build alone does not qualify as v1.0.0.
 
-1. Download `Razer-Cut-0.3.5-mac-universal.dmg` from Releases.
-2. Open the DMG file.
-3. Drag **Razer Cut** into the **Applications** folder.
-4. Eject the mounted installer image and open Razer Cut from Applications.
-5. If macOS blocks the first launch because the app is not notarized, only proceed if the DMG came directly from this official GitHub Releases page. Open **System Settings → Privacy & Security** and use **Open Anyway** for Razer Cut if macOS offers that option.
+## Installation notes
 
-The macOS build is configured as a Universal app for Intel and Apple Silicon. It is not signed or notarized yet, so macOS may show a first-launch security warning.
+The v0.3.5 Windows build is not code-signed. The macOS build is not signed or notarized, so operating systems may show first-launch security warnings. Only download installers from this official repository.
 
 ## Development requirements
 
@@ -53,8 +54,6 @@ npm run build:win
 npm run build:mac:universal
 ```
 
-The macOS Universal build uses electron-builder's universal target and produces one DMG and one ZIP containing the app for both Mac processor families. The workflow stages native FFmpeg binaries for both architectures as separate resources.
-
 ## Branding assets
 
 Place the official Razer Cut logo at `build/logo.png` (at least 128×128; 512×512 or larger is recommended), then run:
@@ -63,30 +62,9 @@ Place the official Razer Cut logo at `build/logo.png` (at least 128×128; 512×5
 npm run icons
 ```
 
-This generates the Windows ICO and macOS ICNS resources.
-
 ## Auto-updates
 
-Releases are published to GitHub Releases for `baxterggaming/Razer-Cut`. The app checks for updates when packaged. Public distribution should be code-signed/notarized before a stable release.
-
-## Current implementation status
-
-- Electron secure preload boundary and custom window chrome foundation.
-- Initial React editing workspace, Media Pool tabs, project start modal and AI assistant UI.
-- Native multi-file media selection and file-backed custom media URL scheme.
-- Basic timeline tracks with drag-and-drop media placement and clip reordering.
-- Clip selection, splitting, trimming and removal on the video lane.
-- Audio import, preview, volume control and soundtrack offset/trim support during export.
-- Native `.rcut` project save and reopen.
-- FFmpeg MP4 export with progress reporting and source-media path checks.
-- Low-spec UI toggle and update-check/install controls.
-- Windows x64 and macOS Universal installer workflows.
-
-AI editing, media analysis, speech recognition, advanced timeline editing (transitions, overlays and caption authoring), color grading, multi-track waveform tools, hardware encoding, YouTube OAuth/upload, and complete proxy generation remain planned implementation stages. The visible assistant controls are not a claim that these services are already connected.
-
-## Project files
-
-Razer Cut projects use the `.rcut` format and store the timeline, media references, and project settings. Media remains on its original local disk path; moving media files may require relinking in a future version.
+Releases are published to GitHub Releases for `baxterggaming/Razer-Cut`. The app checks for updates when packaged.
 
 ## Third-party media engine
 
