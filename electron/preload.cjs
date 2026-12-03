@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('razerCut', {
   pickMedia: kind => ipcRenderer.invoke('media:pick', kind),
   relinkMedia: (id, kind) => ipcRenderer.invoke('media:relink', id, kind),
   exportMp4: (clips, audio, overlays, options) => ipcRenderer.invoke('export:mp4', clips, audio, overlays, options),
+  cancelExport: () => ipcRenderer.send('export:cancel'),
   saveProject: (project, filePath) => ipcRenderer.invoke('project:save', project, filePath),
   autosaveProject: project => ipcRenderer.invoke('project:autosave', project),
   recoverProject: () => ipcRenderer.invoke('project:recover'),
