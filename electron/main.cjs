@@ -75,40 +75,38 @@ app.whenReady().then(()=>{
       const raw = Number(item.volume);
       return { file, volume: Math.max(0, Math.min(2, Number.isFinite(raw) ? raw : 1)), start: Math.max(0, Number(item.start) || 0), end: Math.max(0, Number(item.end) || 0), offsetMs: Math.max(0, Math.round(Number(item.offsetMs) || 0)) };
     });
-    const overlays = [];
-    for (const item of overlayClips) {
-      const duration = Math.max(0, Number(item.duration) || 0);
-      if (duration <= 0) continue;
-      if (item.kind === 'caption') {
-        const text = String(item.text || '').trim().slice(0, 180);
-        if (!text) continue;
-        const escapeXml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-        const words = text.split(/\\s+/);
-        const lines = [];
-        let line = '';
-        for (const word of words) {
-          const candidate = line ? line + ' ' + word : word;
-          if (candidate.length > 42 && line) { lines.push(line); line = word; } else line = candidate;
-        }
-        if (line) lines.push(line);
-        const shown = lines.slice(0, 3);
-        const textSvg = shown.map((value, index) => '<text x="960" y="' + (930 + index * 62 - (shown.length - 1) * 31) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="54" font-weight="700" fill="#ffffff" stroke="#10131b" stroke-width="7" paint-order="stroke">' + escapeXml(value) + '</text>').join('');
-        const svg = '<svg width="1920" height="1080" xmlns="http://www.w3.org/2000/svg"><rect x="180" y="' + (870 - (shown.length - 1) * 34) + '" width="1560" height="' + (112 + (shown.length - 1) * 68) + '" rx="24" fill="#080b12" fill-opacity=".48"/>' + textSvg + '</svg>';
-        const png = path.join(tempDirForCaptions, 'caption-' + overlays.length + '.png');
-        await require('sharp')(Buffer.from(svg)).png().toFile(png);
-        overlays.push({ file: png, kind: 'image', timelineStart: Math.max(0, Number(item.timelineStart) || 0), duration, generated: true });
-      } else if (['image', 'video'].includes(item.kind)) {
-        const file = mediaFiles.get(item.id);
-        if (!file || !fs.existsSync(file)) throw new Error('An overlay source is missing. Re-import it and try again.');
-        const sourceStart = Math.max(0, Number(item.start) || 0);
-        overlays.push({ file, kind: item.kind, start: sourceStart, duration, timelineStart: Math.max(0, Number(item.timelineStart) || 0) });
-      }
-    }
     const save = await dialog.showSaveDialog(win, { title: 'Export Razer Cut video', defaultPath: path.join(app.getPath('videos'), 'Razer-Cut-Export.mp4'), filters: [{ name: 'MP4 Video', extensions: ['mp4'] }] });
     if (save.canceled || !save.filePath) return { canceled: true };
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'razer-cut-export-'));
-    const tempDirForCaptions = tempDir;
     try {
+      const overlays = [];
+      for (const item of overlayClips) {
+        const duration = Math.max(0, Number(item.duration) || 0);
+        if (duration <= 0) continue;
+        if (item.kind === 'caption') {
+          const text = String(item.text || '').trim().slice(0, 180);
+          if (!text) continue;
+          const escapeXml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+          const words = text.split(/\\s+/);
+          const lines = [];
+          let line = '';
+          for (const word of words) {
+            const candidate = line ? line + ' ' + word : word;
+            if (candidate.length > 42 && line) { lines.push(line); line = word; } else line = candidate;
+          }
+          if (line) lines.push(line);
+          const shown = lines.slice(0, 3);
+          const textSvg = shown.map((value, index) => '<text x="960" y="' + (930 + index * 62 - (shown.length - 1) * 31) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="54" font-weight="700" fill="#ffffff" stroke="#10131b" stroke-width="7" paint-order="stroke">' + escapeXml(value) + '</text>').join('');
+          const svg = '<svg width="1920" height="1080" xmlns="http://www.w3.org/2000/svg"><rect x="180" y="' + (870 - (shown.length - 1) * 34) + '" width="1560" height="' + (112 + (shown.length - 1) * 68) + '" rx="24" fill="#080b12" fill-opacity=".48"/>' + textSvg + '</svg>';
+          const png = path.join(tempDir, 'caption-' + overlays.length + '.png');
+          await require('sharp')(Buffer.from(svg)).png().toFile(png);
+          overlays.push({ file: png, kind: 'image', timelineStart: Math.max(0, Number(item.timelineStart) || 0), duration, generated: true });
+        } else if (['image', 'video'].includes(item.kind)) {
+          const file = mediaFiles.get(item.id);
+          if (!file || !fs.existsSync(file)) throw new Error('An overlay source is missing. Re-import it and try again.');
+          overlays.push({ file, kind: item.kind, start: Math.max(0, Number(item.start) || 0), duration, timelineStart: Math.max(0, Number(item.timelineStart) || 0) });
+        }
+      }
       const parts = [];
       let timelineCursor = 0;
       for (let i = 0; i < selected.length; i++) {
