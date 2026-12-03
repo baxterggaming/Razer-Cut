@@ -29,7 +29,7 @@ An adult account owner should handle Cloudflare account setup, license acceptanc
 6. Copy the resulting `workers.dev` URL into Razer Cut > AI Edit > AI Service HTTPS Endpoint.
 7. Enter the same app access token into Razer Cut > AI Edit > Private Razer Cut Access Token. The app encrypts it using the operating system's secure storage.
 
-The Worker uses the Cloudflare AI binding configured in `ai-service/wrangler.toml`. There is no provider API key to create or store.
+The Worker uses the Cloudflare AI binding configured in `ai-service/wrangler.toml`. It routes text-only assistant commands to the smaller 3B model and uses the 11B vision model only when visual reference frames are supplied. There is no provider API key to create or store.
 
 ## One-time model license
 
