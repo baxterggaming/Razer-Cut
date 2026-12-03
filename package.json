@@ -45,7 +45,9 @@
       "dist/**/*",
       "electron/**/*",
       "package.json",
-      "node_modules/ffmpeg-static/**/*"
+      "node_modules/ffmpeg-static/**/*",
+      "licenses/**/*",
+      "THIRD_PARTY_NOTICES.md"
     ],
     "extraResources": [
       {
