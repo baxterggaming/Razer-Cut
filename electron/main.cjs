@@ -116,35 +116,67 @@ app.whenReady().then(()=>{
     const project = { ...raw, videos: (raw.videos || []).map(restore), images: (raw.images || []).map(restore), audioFiles: (raw.audioFiles || []).map(restore), tracks: raw.tracks.map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
     return { canceled: false, filePath, name: path.basename(filePath), project };
   });
-  ipcMain.handle('ai:run', async (_, endpoint, request) => {
+  ipcMain.handle('ai:run', async (_, endpoint, accessToken, request) => {
     let target;
     try { target = new URL(endpoint); } catch { throw new Error('Enter a valid HTTPS AI service URL first.'); }
     if (target.protocol !== 'https:' || target.username || target.password) throw new Error('The AI service must use a secure HTTPS URL.');
+    if (typeof accessToken !== 'string' || accessToken.length < 20 || accessToken.length > 300) throw new Error('Enter the private Razer Cut access token supplied by the service administrator.');
     if (!request || typeof request !== 'object' || !Array.isArray(request.referenceMediaIds)) throw new Error('Invalid AI edit request.');
     const ids = [...new Set(request.referenceMediaIds)].slice(0, 4);
     const form = new FormData();
     form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids }));
+    const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'razer-cut-ai-'));
     let totalBytes = 0;
-    for (const id of ids) {
-      const file = mediaFiles.get(id);
-      if (!file || !fs.existsSync(file)) throw new Error('A selected AI reference file is missing. Re-import it and try again.');
-      const stat = await fs.promises.stat(file);
-      totalBytes += stat.size;
-      if (totalBytes > 80 * 1024 * 1024) throw new Error('AI reference uploads are limited to 80 MB total.');
-      const data = await fs.promises.readFile(file);
-      form.append('referenceFiles', new Blob([data]), path.basename(file));
-    }
-    let response;
+    let imageCount = 0;
     try {
-      response = await fetch(target, { method: 'POST', body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
-    } catch (error) {
-      throw new Error('Could not reach the AI service: ' + (error?.message || 'network error'));
+      for (const id of ids) {
+        const file = mediaFiles.get(id);
+        if (!file || !fs.existsSync(file)) throw new Error('A selected AI reference file is missing. Re-import it and try again.');
+        const stat = await fs.promises.stat(file);
+        if (stat.size > 500 * 1024 * 1024) throw new Error('Reference media must be smaller than 500 MB.');
+        const ext = path.extname(file).toLowerCase();
+        const imageExts = ['.png', '.jpg', '.jpeg', '.webp', '.bmp'];
+        if (imageExts.includes(ext)) {
+          const sharp = require('sharp');
+          const data = await sharp(file).rotate().resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+          totalBytes += data.length;
+          if (totalBytes > 14 * 1024 * 1024) throw new Error('Reference images exceed the 14 MB total AI upload limit.');
+          form.append('referenceFiles', new Blob([data], { type: 'image/jpeg' }), path.basename(file, ext) + '.jpg');
+          imageCount++;
+        } else {
+          const media = (request.media || []).find(item => item.id === id);
+          const duration = Math.max(1, Math.min(7200, Number(media?.duration) || 30));
+          const timestamps = [...new Set([Math.max(0, duration * 0.15), Math.max(0, duration * 0.5), Math.max(0, duration * 0.85)])];
+          for (let frame = 0; frame < timestamps.length; frame++) {
+            const output = path.join(tempDir, 'reference-' + imageCount + '.jpg');
+            await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(timestamps[frame]), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', '-y', output]);
+            const data = await fs.promises.readFile(output);
+            totalBytes += data.length;
+            if (totalBytes > 14 * 1024 * 1024) throw new Error('Sampled reference frames exceed the 14 MB total AI upload limit.');
+            form.append('referenceFiles', new Blob([data], { type: 'image/jpeg' }), path.basename(file, ext) + '-frame-' + (frame + 1) + '.jpg');
+            imageCount++;
+          }
+        }
+        if (imageCount > 16) throw new Error('The AI request contains too many reference frames.');
+      }
+      let response;
+      try {
+        response = await fetch(target, { method: 'POST', headers: { authorization: 'Bearer ' + accessToken }, body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
+      } catch (error) {
+        throw new Error('Could not reach the AI service: ' + (error?.message || 'network error'));
+      }
+      if (!response.ok) {
+        let detail = '';
+        try { detail = (await response.json()).error || ''; } catch {}
+        throw new Error(detail || ('AI service returned HTTP ' + response.status + '.'));
+      }
+      let result;
+      try { result = await response.json(); } catch { throw new Error('AI service returned an unreadable response.'); }
+      if (!result || !Array.isArray(result.operations)) throw new Error('AI service response must include an operations array.');
+      return result;
+    } finally {
+      await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     }
-    if (!response.ok) throw new Error('AI service returned HTTP ' + response.status + '.');
-    let result;
-    try { result = await response.json(); } catch { throw new Error('AI service returned an unreadable response.'); }
-    if (!result || !Array.isArray(result.operations)) throw new Error('AI service response must include an operations array.');
-    return result;
   });
   ipcMain.handle('ai:download-asset', async (_, asset) => {
     if (!asset || typeof asset.downloadUrl !== 'string') throw new Error('AI asset has no download URL.');
