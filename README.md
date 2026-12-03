@@ -1,38 +1,44 @@
 # Razer Cut
 
-**A professional AI-assisted video editor built by BluFPS.**
+**A desktop video editor built by BluFPS.**
 
-Razer Cut is a cross-platform desktop video-editing application targeting Windows and macOS.
+Razer Cut is a local-first desktop video editor for Windows and macOS.
 
 ## Current release
 
-The current published build is **v0.3.5**. It is an early-stage editing foundation, not the finished v1.0.0 product.
+The current published build remains **v0.3.5** until the v0.4.0 release has passed its Windows and macOS build checks.
 
-- **Windows 10/11 (64-bit):** [Download v0.3.5](https://github.com/baxterggaming/Razer-Cut/releases/download/v0.3.5/Razer.Cut-0.3.5-x64.exe)
-- **macOS Universal (Intel + Apple Silicon):** [Download v0.3.5](https://github.com/baxterggaming/Razer-Cut/releases/download/v0.3.5/Razer.Cut-0.3.5-mac-universal.dmg)
+- **Windows 10/11 (64-bit):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
+- **macOS Universal (Intel + Apple Silicon):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
 - [All GitHub releases](https://github.com/baxterggaming/Razer-Cut/releases)
 
-The Universal Mac installer includes separate native FFmpeg binaries for Intel and Apple Silicon, selected automatically by the app.
+## v0.4.0 release scope
 
-## v1.0.0 development
+v0.4.0 is a focused early-access milestone, not the final v1.0.0 feature set.
 
-The finished product target is **Razer Cut v1.0.0**. Work is tracked on the `v1.0.0-development` branch.
+Included capabilities:
+- Import local video, image, and audio files.
+- Organize video, overlay/image, audio, and caption lanes on a timeline.
+- Move clips, split and trim video clips, and use undo/redo for timeline edits.
+- Preview imported media and play sequential video clips.
+- Add and edit manual caption clips for the preview.
+- Adjust brightness, contrast, and saturation for video clips.
+- Save and reopen `.rcut` project files.
+- Relink source media when project files are moved to another computer or folder.
+- Export an MP4 using the bundled FFmpeg engine.
+- Check for app updates from GitHub Releases.
 
-The v1.0.0 goal is a complete, dependable desktop editor with:
-- A real multi-track timeline whose preview and exported video stay in sync.
-- Reliable project save/reopen, autosave/recovery, and missing-media relinking.
-- Video, image, audio, title, overlay, and caption editing.
-- Clip trimming, splitting, moving, snapping, undo/redo, and practical transitions.
-- Color and audio controls that affect both preview and final export.
-- Working AI-assisted rough-cut and caption workflows, not placeholder controls.
-- Actual proxy generation and useful export presets.
-- Windows and Universal Mac builds with automated release checks.
+## Known limitations
 
-See [V1.0.0-ROADMAP.md](V1.0.0-ROADMAP.md) for the required feature list and release gates. A successful installer build alone does not qualify as v1.0.0.
+- Video and image overlays are not composited into the final export yet.
+- Manual caption overlays are preview-only and are not burned into exported MP4 files.
+- Advanced multi-track compositing, transitions, keyframes, waveforms, and advanced audio mixing are not complete.
+- AI rough-cut generation and speech transcription are not connected to working AI services; do not rely on AI Edit as an implemented feature.
+- Proxy generation, hardware-accelerated export controls, and YouTube publishing are not implemented.
+- Projects do not yet have automatic save/recovery.
+- The macOS build is not signed or notarized, and the Windows installer is not code-signed. The operating system may show security warnings.
 
-## Installation notes
-
-The v0.3.5 Windows build is not code-signed. The macOS build is not signed or notarized, so operating systems may show first-launch security warnings. Only download installers from this official repository.
+Only download installers from this official repository.
 
 ## Development requirements
 
@@ -50,21 +56,15 @@ npm run dev
 ## Build installers locally
 
 ```bash
+npm run test
+npm run build
 npm run build:win
 npm run build:mac:universal
 ```
 
-## Branding assets
-
-Place the official Razer Cut logo at `build/logo.png` (at least 128×128; 512×512 or larger is recommended), then run:
-
-```bash
-npm run icons
-```
-
 ## Auto-updates
 
-Releases are published to GitHub Releases for `baxterggaming/Razer-Cut`. The app checks for updates when packaged.
+Packaged builds check GitHub Releases for updates. The v0.4.0 release workflow publishes only when a version tag (for example, `v0.4.0`) is pushed after platform build jobs succeed.
 
 ## Third-party media engine
 
