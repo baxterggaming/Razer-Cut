@@ -52,6 +52,66 @@ function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
   return { message: plan.message.slice(0, 2000), operations, brollSuggestions: plan.brollSuggestions.filter(x => typeof x === "string").slice(0, 8).map(x => x.slice(0, 180)) };
 }
 
+async function findCommonsAssets(suggestions, timeline) {
+  const suggestionsToSearch = suggestions.filter(value => typeof value === "string" && value.trim()).slice(0, 3);
+  const sequenceEnd = Math.max(0, ...timeline.flatMap(track => (track.clips || []).map(clip => (Number(clip.timelineStart) || 0) + (Number(clip.duration) || 0))));
+  const assets = [];
+  for (const suggestion of suggestionsToSearch) {
+    if (assets.length >= 3) break;
+    const searchTypes = ["bitmap", "video"];
+    const results = await Promise.all(searchTypes.map(async type => {
+      const params = new URLSearchParams({
+        action: "query", generator: "search",
+        gsrsearch: suggestion + " filetype:" + type,
+        gsrnamespace: "6", gsrlimit: "8",
+        prop: "imageinfo", iiprop: "url|extmetadata",
+        iiurlwidth: "1280", format: "json"
+      });
+      try {
+        const response = await fetch("https://commons.wikimedia.org/w/api.php?" + params.toString(), {
+          headers: { "user-agent": "RazerCut/0.4 (free, attribution-preserving B-roll search)" },
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!response.ok) return [];
+        const data = await response.json();
+        return Object.values(data.query?.pages || {});
+      } catch { return []; }
+    }));
+    const pages = results.flat();
+    for (const page of pages) {
+      const info = page.imageinfo?.[0];
+      if (!info?.url) continue;
+      let original;
+      try { original = new URL(info.url); } catch { continue; }
+      const ext = original.pathname.toLowerCase().match(/\.(jpg|jpeg|png|webp|mp4|webm)$/)?.[1];
+      if (!ext) continue;
+      const kind = ["mp4", "webm"].includes(ext) ? "video" : "image";
+      const metadata = info.extmetadata || {};
+      const license = String(metadata.LicenseShortName?.value || "");
+      if (!/^(CC0|CC BY(?:-SA)?(?:\\s|$)|Public domain)/i.test(license.trim())) continue;
+      const strip = value => String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim().slice(0, 300);
+      const title = String(page.title || "Wikimedia Commons media").replace(/^File:/, "");
+      const sourceUrl = "https://commons.wikimedia.org/wiki/" + encodeURIComponent(String(page.title || "").replace(/ /g, "_"));
+      const downloadUrl = kind === "image" && info.thumburl ? info.thumburl : info.url;
+      const name = title.replace(/[^a-z0-9._-]+/gi, "-").slice(0, 90) || "commons-asset";
+      const duration = kind === "image" ? 5 : 0;
+      const slot = assets.length;
+      const suggestedStart = sequenceEnd > duration ? Math.max(0, Math.min(sequenceEnd - duration, sequenceEnd * (slot + 1) / (suggestionsToSearch.length + 1))) : 0;
+      assets.push({
+        assetId: "commons-" + assets.length,
+        name, kind, downloadUrl, duration,
+        track: "overlay", timelineStart: suggestedStart,
+        license, attribution: strip(metadata.Artist?.value || metadata.Credit?.value || "Creator not listed"),
+        licenseUrl: strip(metadata.LicenseUrl?.value || ""),
+        sourceUrl
+      });
+      break;
+    }
+  }
+  return assets;
+}
+
+
 export default {
   async fetch(request, env) {
     const headers = cors(request, env);
@@ -126,7 +186,8 @@ export default {
     try {
       const plan = parseModelText(modelResult);
       const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById);
-      return json(safePlan, 200, headers);
+      const assets = safePlan.brollSuggestions.length ? await findCommonsAssets(safePlan.brollSuggestions, safeProject.timeline) : [];
+      return json({ ...safePlan, assets }, 200, headers);
     } catch (error) {
       return json({ error: error?.message || "The free AI model returned an invalid edit plan. Try a simpler request." }, 502, headers);
     }
