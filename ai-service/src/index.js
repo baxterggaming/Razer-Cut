@@ -32,14 +32,14 @@ function parseModelText(result) {
   if (start < 0 || end <= start) throw new Error("The free AI model did not return a JSON edit plan.");
   return JSON.parse(cleaned.slice(start, end + 1));
 }
-function validatePlan(plan, mediaIds, clipIds) {
+function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
   }
   const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip"]);
   const operations = plan.operations.slice(0, 100).filter(op => {
     if (!op || !allowed.has(op.type)) return false;
-    if (op.type === "add_clip") return mediaIds.has(op.mediaId) && ["video", "overlay", "audio"].includes(op.track) && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceEnd) > Number(op.sourceStart);
+    if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); return Boolean(media) && ["video", "overlay", "audio"].includes(op.track) && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
     if (op.type === "caption") return typeof op.text === "string" && op.text.trim().length > 0 && Number.isFinite(Number(op.timelineStart)) && Number.isFinite(Number(op.duration));
     return typeof op.clipId === "string" && clipIds.has(op.clipId);
   }).map(op => {
@@ -92,6 +92,7 @@ export default {
       timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, color: clip.color || {} })) : [] }))
     };
     const mediaIds = new Set(safeProject.media.map(item => item.id));
+    const safeMediaById = new Map(safeProject.media.map(item => [item.id, item]));
     const clipIds = new Set(safeProject.timeline.flatMap(track => track.clips.map(clip => clip.clipId).filter(Boolean)));
     const system = [
       "You are Razer Cut AI, a professional non-destructive video editing assistant.",
@@ -123,7 +124,7 @@ export default {
     }
     try {
       const plan = parseModelText(modelResult);
-      const safePlan = validatePlan(plan, mediaIds, clipIds);
+      const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById);
       return json(safePlan, 200, headers);
     } catch (error) {
       return json({ error: error?.message || "The free AI model returned an invalid edit plan. Try a simpler request." }, 502, headers);
