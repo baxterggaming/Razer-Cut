@@ -26,3 +26,5 @@
 .transform-panel{row-gap:8px}
 
 .export-panel select{background:#171d28;border:1px solid #354355;border-radius:6px;color:#dce5f2;padding:7px;font-size:10px}.export-panel label{gap:9px}
+
+.timeline-zoom{display:flex;align-items:center;gap:6px;padding:0 7px;color:#8d9aaf;font-size:9px;white-space:nowrap}.timeline-zoom input{width:72px;accent-color:#49c3ed}.timeline-zoom span{min-width:30px;font:9px 'DM Mono';color:#aab6c7}.mode-card:disabled{opacity:.58;cursor:not-allowed;filter:saturate(.55)}
