@@ -1,7 +1,8 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_REQUEST_BYTES = 18 * 1024 * 1024;
 const MAX_REFERENCE_IMAGES = 16;
-const MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
+const TEXT_MODEL = "@cf/meta/llama-3.2-3b-instruct";
+const VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 const schema = {
   type: "object",
   additionalProperties: false,
@@ -112,7 +113,8 @@ export default {
     try {
       const input = { prompt, max_tokens: 3000, temperature: 0.2 };
       if (image) input.image = image;
-      modelResult = await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", input);
+      const model = image ? VISION_MODEL : TEXT_MODEL;
+      modelResult = await env.AI.run(model, input);
     } catch (error) {
       const message = String(error?.message || "");
       if (/license|agree/i.test(message)) return json({ error: "One-time setup required: the Cloudflare account owner must accept Meta's Llama 3.2 Vision license before the first AI run." }, 503, headers);
