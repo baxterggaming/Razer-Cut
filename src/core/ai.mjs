@@ -11,9 +11,14 @@ export function validateAIPlan(plan, mediaItems = []) {
     if (op.type === 'add_clip') {
       if (!mediaIds.has(op.mediaId)) throw new Error('The AI plan references media that is not in your Media Pool.');
       if (!Object.hasOwn(TRACK_INDEX, op.track) || op.track === 'captions') throw new Error('The AI plan selected an invalid track.');
+      const sourceMedia = mediaItems.find(item => item.id === op.mediaId);
+      if (sourceMedia?.kind === 'audio' && op.track !== 'audio') throw new Error('Audio media must be placed on the audio track.');
+      if (sourceMedia?.kind === 'image' && op.track !== 'overlay') throw new Error('Image media must be placed on the overlay track.');
+      if (sourceMedia?.kind === 'video' && !['video', 'overlay'].includes(op.track)) throw new Error('Video media must be placed on a video or overlay track.');
       if (!Number.isFinite(Number(op.timelineStart)) || Number(op.timelineStart) < 0) throw new Error('The AI plan contains an invalid clip position.');
       if (!Number.isFinite(Number(op.sourceStart ?? 0)) || Number(op.sourceStart ?? 0) < 0) throw new Error('The AI plan contains an invalid source start.');
       if (!Number.isFinite(Number(op.sourceEnd)) || Number(op.sourceEnd) <= Number(op.sourceStart ?? 0)) throw new Error('The AI plan contains an invalid clip duration.');
+      if (Number(sourceMedia?.duration) > 0 && Number(op.sourceEnd) > Number(sourceMedia.duration)) throw new Error('The AI plan extends beyond the source media duration.');
     }
     if (op.type === 'caption' && (!String(op.text || '').trim() || !Number.isFinite(Number(op.timelineStart)) || Number(op.timelineStart) < 0 || !Number.isFinite(Number(op.duration)) || Number(op.duration) <= 0)) {
       throw new Error('The AI plan contains an invalid caption.');
