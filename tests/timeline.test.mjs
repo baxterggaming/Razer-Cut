@@ -24,3 +24,21 @@ test('export plan preserves timeline positions, trims, and audio settings', () =
   assert.equal(plan.audio[0].volume, 0.75);
   assert.equal(plan.duration, 9.5);
 });
+
+test('parses SRT cues into editable caption clips and ignores malformed blocks', () => {
+  let id = 0;
+  const parsed = parseSRT('\uFEFF1\n00:00:01,250 --> 00:00:03,500\nFirst line\nSecond line\n\nbad block\n\n2\n00:00:04.000 --> 00:00:05.000\nNext', () => 'id-' + (++id));
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].timelineStart, 1.25);
+  assert.equal(parsed[0].duration, 2.25);
+  assert.equal(parsed[0].text, 'First line\nSecond line');
+  assert.equal(parsed[1].timelineStart, 4);
+});
+test('formats caption clips as ordered SRT cues', () => {
+  const output = formatSRT([
+    { kind: 'caption', text: 'Second', timelineStart: 2, duration: 1 },
+    { kind: 'caption', text: 'First', timelineStart: 0.5, duration: 1.25 }
+  ]);
+  assert.match(output, /1\n00:00:00,500 --> 00:00:01,750\nFirst/);
+  assert.match(output, /2\n00:00:02,000 --> 00:00:03,000\nSecond/);
+});
