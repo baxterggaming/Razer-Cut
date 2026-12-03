@@ -8,16 +8,16 @@ Razer Cut is a cross-platform desktop video-editing project targeting Windows an
 
 Open the [Releases page](https://github.com/baxterggaming/Razer-Cut/releases) and download the latest build:
 
-- **Windows 10/11 (64-bit):** `Razer-Cut-0.3.4-x64.exe`
-- **macOS (one Universal build):** `Razer-Cut-0.3.4-mac-universal.dmg`
+- **Windows 10/11 (64-bit):** `Razer-Cut-0.3.5-x64.exe`
+- **macOS (one Universal build):** `Razer-Cut-0.3.5-mac-universal.dmg`
 
-The single macOS Universal installer is intended for both Intel Macs and Apple Silicon Macs (M1/M2/M3/M4). There are no separate Intel and Apple Silicon downloads.
+The single macOS Universal installer supports both Intel Macs and Apple Silicon Macs (M1/M2/M3/M4). It includes separate native FFmpeg binaries for each processor family, selected automatically by the app.
 
 ## Installation instructions
 
 ### Windows
 
-1. Download `Razer-Cut-0.3.4-x64.exe` from Releases.
+1. Download `Razer-Cut-0.3.5-x64.exe` from Releases.
 2. Open the downloaded installer.
 3. If Windows displays an unrecognized-publisher warning, verify that the file came from this official repository before choosing **More info → Run anyway**. This build is not code-signed.
 4. Choose an installation folder and complete setup.
@@ -25,7 +25,7 @@ The single macOS Universal installer is intended for both Intel Macs and Apple S
 
 ### macOS (Intel and Apple Silicon)
 
-1. Download `Razer-Cut-0.3.4-mac-universal.dmg` from Releases.
+1. Download `Razer-Cut-0.3.5-mac-universal.dmg` from Releases.
 2. Open the DMG file.
 3. Drag **Razer Cut** into the **Applications** folder.
 4. Eject the mounted installer image and open Razer Cut from Applications.
@@ -53,11 +53,11 @@ npm run build:win
 npm run build:mac:universal
 ```
 
-The macOS Universal build uses electron-builder's universal target and produces one DMG and one ZIP containing the app for both Mac processor families.
+The macOS Universal build uses electron-builder's universal target and produces one DMG and one ZIP containing the app for both Mac processor families. The workflow stages native FFmpeg binaries for both architectures as separate resources.
 
 ## Branding assets
 
-Place the official Razer Cut logo at `build/logo.png`, then run:
+Place the official Razer Cut logo at `build/logo.png` (at least 128×128; 512×512 or larger is recommended), then run:
 
 ```bash
 npm run icons
