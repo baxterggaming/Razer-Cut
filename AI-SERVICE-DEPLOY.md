@@ -10,8 +10,8 @@ Because provider accounts, billing, and API keys can involve age and payment req
 
 1. Create an OpenAI API project and set an appropriate spending limit. API usage is billed separately from ChatGPT subscriptions.
 2. In Cloudflare, create a Worker named `razer-cut-ai`.
-3. Deploy the files in `ai-service/` with Wrangler from that directory.
-4. Add these Worker Secrets in Cloudflare Worker > Settings > Variables and Secrets:
+3. From the repository root, deploy the Worker with `npx wrangler deploy --config ai-service/wrangler.toml`.
+4. Add these Worker Secrets in Cloudflare Worker > Settings > Variables and Secrets (or run `npx wrangler secret put OPENAI_API_KEY --config ai-service/wrangler.toml` and `npx wrangler secret put RAZER_CUT_ACCESS_TOKEN --config ai-service/wrangler.toml`):
    - `OPENAI_API_KEY`: the provider API key.
    - `RAZER_CUT_ACCESS_TOKEN`: a long random private access token for this closed beta.
 5. Keep the Worker URL private. Do not publish the access token in the website or repository.
@@ -21,11 +21,11 @@ Cloudflare's secret-management instructions: https://developers.cloudflare.com/w
 
 ## App configuration
 
-In Razer Cut > AI Edit, enter the Worker URL and the private Razer Cut access token. The app sends selected reference files and project metadata to that Worker. The Worker calls OpenAI and returns a validated edit plan.
+In Razer Cut > AI Edit, enter the Worker URL and the private Razer Cut access token. Use the Worker root URL shown after deployment (the `workers.dev` URL). The app encrypts the private Razer Cut access token with the operating system's secure storage. It sends selected reference files and project metadata to that Worker. The Worker calls OpenAI and returns a validated edit plan.
 
 ## Current scope and limits
 
-- The service analyzes sampled still frames and project metadata. It cannot infer motion or dialogue from still images.
+- The desktop app samples selected reference videos into still frames with FFmpeg; images and sampled frames are sent to the Worker for visual analysis alongside project metadata. The model cannot infer motion or dialogue from still images.
 - Speech transcription is not included yet; AI must not invent captions or transcripts.
 - B-roll is returned as search suggestions, not automatically downloaded stock footage. Only properly licensed assets should be added in a later asset-search integration.
 - The current timeline engine supports clip placement, captions, moves, removals, and basic color values. Transitions, keyframes, full compositing, and overlay export are not yet supported.
