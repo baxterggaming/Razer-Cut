@@ -26,7 +26,7 @@ export function validateAIPlan(plan, mediaItems = []) {
     }
     if (op.type === 'color') {
       for (const key of ['brightness', 'contrast', 'saturation']) {
-        if (op[key] !== undefined && !Number.isFinite(Number(op[key]))) throw new Error('The AI plan contains an invalid color adjustment.');
+        if (op[key] !== undefined && op[key] !== null && !Number.isFinite(Number(op[key]))) throw new Error('The AI plan contains an invalid color adjustment.');
       }
     }
   }
@@ -77,7 +77,7 @@ export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => cryp
         }
         if (op.type === 'color') {
           const clip = track.clips[index];
-          track.clips[index] = { ...clip, color: { ...(clip.color || {}), ...Object.fromEntries(['brightness', 'contrast', 'saturation'].filter(key => op[key] !== undefined).map(key => [key, Number(op[key])])) } };
+          track.clips[index] = { ...clip, color: { ...(clip.color || {}), ...Object.fromEntries(['brightness', 'contrast', 'saturation'].filter(key => op[key] !== undefined && op[key] !== null).map(key => [key, Number(op[key])])) } };
         }
         break;
       }
