@@ -12,7 +12,7 @@ The request uses a private app bearer token stored as a Cloudflare Worker Secret
 
 ## Free model and quota
 
-The Worker calls `@cf/meta/llama-3.2-11b-vision-instruct` through the `env.AI` binding. Cloudflare currently provides 10,000 Workers AI Neurons per day at no charge on the Workers Free plan. When the free daily allowance is exhausted, requests stop until the daily reset. Razer Cut does not fall back to a paid provider or upgrade the account.
+The Worker uses `@cf/meta/llama-3.2-3b-instruct` for text-only assistant commands and `@cf/meta/llama-3.2-11b-vision-instruct` only when visual reference frames are supplied. Cloudflare currently provides 10,000 Workers AI Neurons per day at no charge on the Workers Free plan. When the free daily allowance is exhausted, requests stop until the daily reset. Razer Cut does not fall back to a paid provider or upgrade the account.
 
 Cloudflare pricing and quota details: https://developers.cloudflare.com/workers-ai/platform/pricing/
 
