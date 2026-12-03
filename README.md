@@ -14,7 +14,7 @@ The current published build remains **v0.3.5** until the v0.4.0 release has pass
 
 ## Current development capabilities
 
-The development branch contains the following features. Installer artifacts are not considered release-ready until the matching Windows and macOS Actions builds pass.
+The development branch contains the following features. AI Edit is intentionally paused for this release. Installer artifacts are not considered release-ready until matching Windows and macOS Actions builds pass.
 
 Included capabilities:
 - Import local video, image, and audio files.
@@ -34,7 +34,7 @@ Included capabilities:
 ## Known limitations
 
 - V2 image/video overlays and manual caption clips are composited into exported MP4 files. Transitions, keyframes, and advanced audio mixing are still in development.
-- AI Edit has a secure service integration, reference upload, validated timeline-plan engine, licensed Wikimedia Commons B-roll lookup, AI asset import, and Undo/Redo/Replace controls. A live AI service endpoint is not included or configured, so AI generation remains unavailable until the Cloudflare Worker in `AI-SERVICE-DEPLOY.md` is deployed and connected.
+- AI Edit is temporarily paused and shown as **Coming Soon** while the core editor is completed. AI research and service setup are being handled separately; no AI endpoint, account, or paid model is required to use the current editor.
 - MP4 export supports 720p or 1080p, 24/30/60 FPS, and Draft, Balanced, or High quality. Proxy generation, hardware-accelerated export, bitrate controls, and YouTube publishing are not implemented. MP4 export can be cancelled while rendering.
 - Projects autosave locally after changes and attempt to restore the most recent recovery snapshot on the next launch. Use Save Project to create a portable `.rcut` file; autosave is a recovery safety net, not a replacement for manual project backups.
 - The macOS build is not signed or notarized, and the Windows installer is not code-signed. The operating system may show security warnings.
