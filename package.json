@@ -1,6 +1,6 @@
 {
   "name": "razer-cut",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "description": "A professional AI-assisted video editor built by BluFPS.",
   "author": "BluFPS",
@@ -10,6 +10,7 @@
     "build": "vite build",
     "build:win": "npm run build && electron-builder --win nsis --publish never",
     "build:mac": "npm run build && electron-builder --mac dmg zip --publish never",
+    "build:mac:universal": "npm run build && electron-builder --mac dmg zip --universal --publish never",
     "build:all": "npm run build && electron-builder --win nsis --mac dmg zip --publish never",
     "icons": "node scripts/generate-icons.cjs",
     "postinstall": "electron-builder install-app-deps",
@@ -80,21 +81,19 @@
         {
           "target": "dmg",
           "arch": [
-            "x64",
-            "arm64"
+            "universal"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "x64",
-            "arm64"
+            "universal"
           ]
         }
       ],
       "category": "public.app-category.video",
       "icon": "build/icon.icns",
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${productName}-${version}-mac-universal.${ext}"
     },
     "publish": [
       {
