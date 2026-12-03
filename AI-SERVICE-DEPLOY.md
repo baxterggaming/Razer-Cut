@@ -1,6 +1,6 @@
 # Free managed Razer Cut AI service
 
-Razer Cut uses Cloudflare Workers AI instead of a paid OpenAI API. The selected model is Meta Llama 3.2 11B Vision Instruct, hosted by Cloudflare. No OpenAI API key, paid AI subscription, or paid Cloudflare plan is required for the free daily allowance.
+Razer Cut uses Cloudflare Workers AI instead of a paid OpenAI API. Text-only requests use Meta Llama 3.2 3B Instruct; requests with reference images use Meta Llama 3.2 11B Vision Instruct. Both models are hosted by Cloudflare. No OpenAI API key, paid AI subscription, or paid Cloudflare plan is required for the free daily allowance.
 
 ## Important cost guarantee
 
@@ -33,7 +33,7 @@ The Worker uses the Cloudflare AI binding configured in `ai-service/wrangler.tom
 
 ## One-time model license
 
-Before the first use of Meta Llama 3.2 11B Vision Instruct, Cloudflare requires the account owner to accept Meta's license and acceptable-use policy. Follow Cloudflare's official setup guide: https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/
+Before first use of the Meta Llama 3.2 models, Cloudflare may require the account owner to accept the applicable model license and acceptable-use policy. Follow Cloudflare's official setup guide: https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/
 
 ## Current free-tier safeguards and limitations
 
