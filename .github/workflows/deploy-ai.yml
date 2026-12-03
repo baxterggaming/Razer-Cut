@@ -1,0 +1,31 @@
+name: Deploy Razer Cut AI service
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Configure private AI access token
+        env:
+          RAZER_CUT_ACCESS_TOKEN: ${{ secrets.RAZER_CUT_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$RAZER_CUT_ACCESS_TOKEN" ]; then echo "Missing RAZER_CUT_ACCESS_TOKEN repository secret"; exit 1; fi
+          printf '%s' "$RAZER_CUT_ACCESS_TOKEN" | npx --yes wrangler@4 secret put RAZER_CUT_ACCESS_TOKEN --config ai-service/wrangler.toml
+      - name: Deploy Cloudflare Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "Missing Cloudflare deployment secrets"; exit 1; fi
+          npx --yes wrangler@4 deploy --config ai-service/wrangler.toml
