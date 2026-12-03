@@ -87,7 +87,7 @@ app.whenReady().then(()=>{
           const text = String(item.text || '').trim().slice(0, 180);
           if (!text) continue;
           const escapeXml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-          const words = text.split(/\\s+/);
+          const words = text.split(/\s+/);
           const lines = [];
           let line = '';
           for (const word of words) {
@@ -128,7 +128,7 @@ app.whenReady().then(()=>{
         await runFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
       }
       const listFile = path.join(tempDir, 'concat.txt');
-      await fs.promises.writeFile(listFile, parts.map(file => "file '" + file.replace(/'/g, "'\\''") + "'").join('\\n'));
+      await fs.promises.writeFile(listFile, parts.map(file => "file '" + file.replace(/'/g, "'\\''") + "'").join('\n'));
       event.sender.send('export:progress', { percent: 68, message: 'Preparing overlay and caption layers…' });
       const finalArgs = ['-y', '-f', 'concat', '-safe', '0', '-i', listFile];
       for (const item of audio) finalArgs.push('-i', item.file);
@@ -159,7 +159,7 @@ app.whenReady().then(()=>{
             ? '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=960:540:force_original_aspect_ratio=decrease[' + overlayLabel + ']'
             : '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=1920:1080:force_original_aspect_ratio=decrease[' + overlayLabel + ']';
           filters.push(prep);
-          filters.push('[' + videoLabel + '][' + overlayLabel + ']overlay=(W-w)/2:(H-h)/2:eof_action=pass:enable=\\'between(t,' + startAt + ',' + endAt + ')\\'[' + outputLabel + ']');
+          filters.push("[" + videoLabel + "][" + overlayLabel + "]overlay=(W-w)/2:(H-h)/2:eof_action=pass:enable='between(t," + startAt + "," + endAt + ")'[" + outputLabel + "]");
           videoLabel = outputLabel;
         });
       }
