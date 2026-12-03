@@ -46,10 +46,15 @@ Releases are published to GitHub Releases for `baxterggaming/Razer-Cut`. Set a G
 - Electron secure preload boundary and custom window chrome foundation.
 - Initial React editing workspace, Media Pool tabs, project start modal and AI assistant UI.
 - Native multi-file media selection and file-backed custom media URL scheme.
-- Basic timeline state, workspace navigation and low-spec UI toggle.
+- Basic timeline tracks with drag-and-drop media placement and clip reordering.
+- Clip selection, splitting, trimming and removal on the video lane.
+- Audio import, preview, volume control and soundtrack offset/trim support during export.
+- Native `.rcut` project save and reopen.
+- FFmpeg MP4 export with progress reporting and source-media path checks.
+- Low-spec UI toggle and update-check/install controls.
 - Installer configuration and tagged-release workflow.
 
-AI editing, media analysis, speech recognition, full timeline operations, color/audio processing, hardware encoding, YouTube OAuth/upload, and complete proxy generation are planned implementation stages. The visible assistant controls are not a claim that these services are already connected.
+AI editing, media analysis, speech recognition, advanced timeline editing (transitions, overlays and caption authoring), color grading, multi-track waveform tools, hardware encoding, YouTube OAuth/upload, and complete proxy generation remain planned implementation stages. The visible assistant controls are not a claim that these services are already connected.
 
 ## License
 

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+autoUpdater.allowPrerelease = true;
 let win;
 const mediaFiles = new Map();
 protocol.registerSchemesAsPrivileged([{ scheme: 'rcmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
@@ -91,6 +92,7 @@ app.whenReady().then(()=>{
   });
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
+  ipcMain.handle('app:quit-and-install',()=>{autoUpdater.quitAndInstall();return true;});
   autoUpdater.on('update-available',()=>win?.webContents.send('updates:status','available'));
   autoUpdater.on('update-downloaded',()=>win?.webContents.send('updates:status','downloaded'));
   autoUpdater.on('error',error=>win?.webContents.send('updates:status',error.message));
