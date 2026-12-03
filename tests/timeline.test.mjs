@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildExportPlan, clipDuration, findVideoAtTime, formatSRT, parseSRT, sequenceDuration, sortClips, timelineEnd } from '../src/core/timeline.mjs';
+import { buildExportPlan, clipDuration, findVideoAtTime, formatSRT, hasTimelineOverlap, parseSRT, sequenceDuration, snapTimelineTime, sortClips, timelineEnd } from '../src/core/timeline.mjs';
 const tracks = [
   { clips: [
     { id: 'b', kind: 'video', timelineStart: 4, sourceIn: 2, sourceOut: 7 },
@@ -41,4 +41,14 @@ test('formats caption clips as ordered SRT cues', () => {
   ]);
   assert.match(output, /1\n00:00:00,500 --> 00:00:01,750\nFirst/);
   assert.match(output, /2\n00:00:02,000 --> 00:00:03,000\nSecond/);
+});
+
+test('snaps dropped clips to nearby clip edges and prevents primary-track overlap', () => {
+  const clips = [{ clipId: 'a', timelineStart: 0, duration: 5 }, { clipId: 'b', timelineStart: 8, duration: 4 }];
+  assert.equal(snapTimelineTime(5.12, clips), 5);
+  assert.equal(snapTimelineTime(6, clips), 6);
+  assert.equal(snapTimelineTime(8.1, clips, 0.25, 'b'), 8);
+  assert.equal(hasTimelineOverlap(4.5, 2, clips), true);
+  assert.equal(hasTimelineOverlap(5, 3, clips), false);
+  assert.equal(hasTimelineOverlap(8, 2, clips, 'b'), false);
 });
