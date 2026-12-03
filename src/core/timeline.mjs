@@ -44,3 +44,37 @@ export function buildExportPlan(tracks = []) {
   }));
   return { video, audio, duration: sequenceDuration(tracks) };
 }
+
+export function parseSRT(content, makeId = () => globalThis.crypto.randomUUID()) {
+  const blocks = String(content || '').replace(/^\uFEFF/, '').replace(/\r/g, '').trim().split(/\n{2,}/);
+  const toSeconds = value => {
+    const match = value.trim().match(/^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})$/);
+    if (!match) return NaN;
+    return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 1000;
+  };
+  return blocks.map(block => {
+    const lines = block.split('\n');
+    const timingIndex = lines.findIndex(line => line.includes('-->'));
+    if (timingIndex < 0) return null;
+    const timing = lines[timingIndex].split('-->');
+    const start = toSeconds(timing[0]);
+    const end = toSeconds((timing[1] || '').trim().split(/\s+/)[0]);
+    const text = lines.slice(timingIndex + 1).join('\n').trim();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || !text) return null;
+    return { id: makeId(), clipId: makeId(), kind: 'caption', name: text.slice(0, 120), text, timelineStart: start, at: start, start: 0, end: end - start, duration: end - start };
+  }).filter(Boolean).slice(0, 5000);
+}
+export function formatSRT(clips = []) {
+  const stamp = value => {
+    const ms = Math.max(0, Math.round(value * 1000));
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor(ms % 3600000 / 60000);
+    const sec = Math.floor(ms % 60000 / 1000);
+    const milli = ms % 1000;
+    return [h, m, sec].map(n => String(n).padStart(2, '0')).join(':') + ',' + String(milli).padStart(3, '0');
+  };
+  return sortClips(clips).map((clip, index) => {
+    const start = timelineStart(clip);
+    return (index + 1) + '\n' + stamp(start) + ' --> ' + stamp(start + clipDuration(clip)) + '\n' + String(clip.text || clip.name || '').trim();
+  }).join('\n\n') + (clips.length ? '\n' : '');
+}
