@@ -52,7 +52,7 @@ app.whenReady().then(()=>{
   });
   ipcMain.handle('export:mp4',async(event,clips,audioClips=[])=>{
     if(!Array.isArray(clips)||!clips.length)throw new Error('Add video clips to the timeline before exporting.');
-    const selected=clips.map(clip=>{const file=mediaFiles.get(clip.id);if(!file||!fs.existsSync(file))throw new Error('A timeline clip is missing its source. Re-import it and try again.');return {file,start:Math.max(0,Number(clip.start)||0),end:Number(clip.end)||0};});
+    const selected=clips.map(clip=>{const file=mediaFiles.get(clip.id);if(!file||!fs.existsSync(file))throw new Error('A timeline clip is missing its source. Re-import it and try again.');const color=clip.color||{};return {file,start:Math.max(0,Number(clip.start)||0),end:Number(clip.end)||0,brightness:Math.max(-1,Math.min(1,Number(color.brightness)||0)),contrast:Math.max(0,Math.min(2,Number(color.contrast??1))),saturation:Math.max(0,Math.min(3,Number(color.saturation??1)))};});
     const audio=audioClips.map(item=>{const file=mediaFiles.get(item.id);if(!file||!fs.existsSync(file))throw new Error('An audio track source is missing. Re-import it and try again.');const raw=Number(item.volume);return {file,volume:Math.max(0,Math.min(2,Number.isFinite(raw)?raw:1)),start:Math.max(0,Number(item.start)||0),end:Math.max(0,Number(item.end)||0),offsetMs:Math.max(0,Math.round(Number(item.offsetMs)||0))};});
     const save=await dialog.showSaveDialog(win,{title:'Export Razer Cut video',defaultPath:path.join(app.getPath('videos'),'Razer-Cut-Export.mp4'),filters:[{name:'MP4 Video',extensions:['mp4']}]});
     if(save.canceled||!save.filePath)return {canceled:true};
@@ -66,7 +66,7 @@ app.whenReady().then(()=>{
         args.push('-i',item.file);
         if (!hasAudio) args.push('-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000');
         if(item.end>item.start)args.push('-t',String(item.end-item.start));
-        args.push('-map','0:v:0','-map',hasAudio?'0:a:0?':'1:a:0','-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p','-af','aresample=48000','-shortest','-c:v','libx264','-preset','veryfast','-crf','20','-c:a','aac','-b:a','192k','-ar','48000','-ac','2','-avoid_negative_ts','make_zero',part);
+        args.push('-map','0:v:0','-map',hasAudio?'0:a:0?':'1:a:0','-vf','eq=brightness='+item.brightness+':contrast='+item.contrast+':saturation='+item.saturation+',scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p','-af','aresample=48000','-shortest','-c:v','libx264','-preset','veryfast','-crf','20','-c:a','aac','-b:a','192k','-ar','48000','-ac','2','-avoid_negative_ts','make_zero',part);
         event.sender.send('export:progress',{percent:Math.round(i/selected.length*85),message:'Preparing clip '+(i+1)+' of '+selected.length});await runFfmpeg(args);parts.push(part);
       }
       const listFile=path.join(tempDir,'concat.txt');
