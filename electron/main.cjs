@@ -123,7 +123,7 @@ app.whenReady().then(()=>{
         if (gap > 0.04) {
           const gapPart = path.join(tempDir, 'gap-' + String(i).padStart(4, '0') + '.mp4');
           const gapArgs = ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=' + dimensions.width + 'x' + dimensions.height + ':r=' + frameRate + ':d=' + gap, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', gapPart];
-          await runFfmpeg(gapArgs); parts.push(gapPart); timelineCursor += gap;
+          await runExportFfmpeg(gapArgs); parts.push(gapPart); timelineCursor += gap;
         }
         const part = path.join(tempDir, 'part-' + String(i).padStart(4, '0') + '.mp4');
         const args = ['-y'];
