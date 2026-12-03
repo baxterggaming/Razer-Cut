@@ -94,9 +94,7 @@
       "category": "public.app-category.video",
       "icon": "build/icon.icns",
       "artifactName": "${productName}-${version}-mac-universal.${ext}",
-      "universal": {
-        "x64ArchFiles": "Contents/Resources/resources/ffmpeg/**/ffmpeg"
-      }
+      "x64ArchFiles": "Contents/Resources/resources/ffmpeg/**/ffmpeg"
     },
     "publish": [
       {
