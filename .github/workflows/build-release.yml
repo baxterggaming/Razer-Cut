@@ -31,7 +31,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Verify platform icons
@@ -64,9 +64,9 @@ jobs:
       - name: Publish Razer Cut release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.2
+          tag_name: v0.3.3
           target_commitish: main
-          name: Razer Cut v0.3.2
+          name: Razer Cut v0.3.3
           draft: false
           prerelease: true
           make_latest: false

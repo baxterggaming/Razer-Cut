@@ -2,11 +2,11 @@
 
 **A professional AI-assisted video editor built by BluFPS.**
 
-Razer Cut is a cross-platform desktop video-editing project targeting Windows and macOS. The current repository contains the Electron + Vite + React foundation and an initial dark editing workspace.
+Razer Cut is a cross-platform desktop video-editing project targeting Windows and macOS. The current repository contains the Electron 45 + Vite + React foundation and an initial dark editing workspace.
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 24+
 - npm
 - Windows or macOS for native installer builds
 
@@ -68,3 +68,8 @@ Razer Cut projects use the `.rcut` format and store the timeline, media referenc
 ## Third-party media engine
 
 Razer Cut bundles `ffmpeg-static` 5.3.0. Its upstream README identifies the bundled FFmpeg version as 6.1.1, and the upstream project is marked GNU GPL v3.0 (package metadata: GPL-3.0-or-later). The package's license file is included in the packaged application. Upstream project and source/build notes: https://github.com/eugeneware/ffmpeg-static. FFmpeg 6.1.1 source release: https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz. The wrapper README identifies different platform binary providers; consult those providers for exact build configurations and additional components. The Razer Cut app and FFmpeg component have separate licensing terms.
+
+
+## Runtime versions
+
+The current desktop build targets Electron 45.6.0, Vite 8.4.1, and Node.js 24 for the build workflow. These dependencies are pinned in `package.json` to keep release builds repeatable.

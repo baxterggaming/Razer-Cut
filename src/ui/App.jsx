@@ -12,7 +12,7 @@ export default function App() {
   const [selectedClip,setSelectedClip]=useState(null), [playing,setPlaying]=useState(false), [playhead,setPlayhead]=useState(0);
   const previewRef=React.useRef(null);
   const media=tab==='Videos'?videos:tab==='Images'?images:audioFiles;
-  const [version,setVersion]=useState('0.3.2'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
+  const [version,setVersion]=useState('0.3.3'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
   async function importMedia(kind){ const files=await window.razerCut?.pickMedia?.(kind); if(!files?.length)return; if(kind==='video')setVideos(v=>[...v,...files]);else if(kind==='audio')setAudioFiles(v=>[...v,...files]);else setImages(v=>[...v,...files]); }
   function applyTracks(next){setHistory(h=>[...h.slice(-49),tracks]);setFuture([]);setTracks(next);}
