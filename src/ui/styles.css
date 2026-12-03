@@ -24,3 +24,5 @@
 .transform-panel{flex-wrap:wrap}.transform-panel>div{min-width:130px}.transform-panel label{gap:6px}.transform-panel input{width:72px}
 
 .transform-panel{row-gap:8px}
+
+.export-panel select{background:#171d28;border:1px solid #354355;border-radius:6px;color:#dce5f2;padding:7px;font-size:10px}.export-panel label{gap:9px}
