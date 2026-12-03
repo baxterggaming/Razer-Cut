@@ -14,6 +14,15 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({url})=>{shell.openExternal(url);return {action:'deny'};});
   if(app.isPackaged) autoUpdater.checkForUpdatesAndNotify().catch(()=>{});
 }
+function detectAudio(file) {
+  return new Promise(resolve => {
+    const child = spawn(require('ffmpeg-static'), ['-hide_banner', '-i', file], { windowsHide: true });
+    let output = '';
+    child.stderr.on('data', chunk => { output += chunk.toString(); if (output.length > 24000) output = output.slice(-24000); });
+    child.on('error', () => resolve(false));
+    child.on('close', () => resolve(/\\bAudio:/i.test(output)));
+  });
+}
 function runFfmpeg(args) {
   return new Promise((resolve,reject)=>{
     const ffmpegPath=require('ffmpeg-static');
@@ -33,7 +42,7 @@ app.whenReady().then(()=>{
   ipcMain.handle('export:mp4',async(event,clips,audioClips=[])=>{
     if(!Array.isArray(clips)||!clips.length)throw new Error('Add video clips to the timeline before exporting.');
     const selected=clips.map(clip=>{const file=mediaFiles.get(clip.id);if(!file||!fs.existsSync(file))throw new Error('A timeline clip is missing its source. Re-import it and try again.');return {file,start:Math.max(0,Number(clip.start)||0),end:Number(clip.end)||0};});
-    const audio=audioClips.map(item=>{const file=mediaFiles.get(item.id);if(!file||!fs.existsSync(file))throw new Error('An audio track source is missing. Re-import it and try again.');return {file,volume:Math.max(0,Math.min(2,Number(item.volume)||1))};});
+    const audio=audioClips.map(item=>{const file=mediaFiles.get(item.id);if(!file||!fs.existsSync(file))throw new Error('An audio track source is missing. Re-import it and try again.');const raw=Number(item.volume);return {file,volume:Math.max(0,Math.min(2,Number.isFinite(raw)?raw:1))};});
     const save=await dialog.showSaveDialog(win,{title:'Export Razer Cut video',defaultPath:path.join(app.getPath('videos'),'Razer-Cut-Export.mp4'),filters:[{name:'MP4 Video',extensions:['mp4']}]});
     if(save.canceled||!save.filePath)return {canceled:true};
     const tempDir=await fs.promises.mkdtemp(path.join(os.tmpdir(),'razer-cut-export-'));
@@ -42,8 +51,11 @@ app.whenReady().then(()=>{
       for(let i=0;i<selected.length;i++){
         const item=selected[i],part=path.join(tempDir,'part-'+String(i).padStart(4,'0')+'.mp4'),args=['-y'];
         if(item.start>0)args.push('-ss',String(item.start));
-        args.push('-i',item.file);if(item.end>item.start)args.push('-t',String(item.end-item.start));
-        args.push('-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p','-c:v','libx264','-preset','veryfast','-crf','20','-c:a','aac','-b:a','192k','-ar','48000','-ac','2','-avoid_negative_ts','make_zero',part);
+        const hasAudio = await detectAudio(item.file);
+        args.push('-i',item.file);
+        if (!hasAudio) args.push('-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000');
+        if(item.end>item.start)args.push('-t',String(item.end-item.start));
+        args.push('-map','0:v:0','-map',hasAudio?'0:a:0?':'1:a:0','-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p','-af','aresample=48000','-shortest','-c:v','libx264','-preset','veryfast','-crf','20','-c:a','aac','-b:a','192k','-ar','48000','-ac','2','-avoid_negative_ts','make_zero',part);
         event.sender.send('export:progress',{percent:Math.round(i/selected.length*85),message:'Preparing clip '+(i+1)+' of '+selected.length});await runFfmpeg(args);parts.push(part);
       }
       const listFile=path.join(tempDir,'concat.txt');
