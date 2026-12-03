@@ -151,7 +151,9 @@ export default function App() {
       const added=[];
       const assetIdMap=new Map();
       for(const asset of (Array.isArray(result.assets)?result.assets:[])){
-        const item=await window.razerCut.downloadAIAsset(asset);
+        const downloaded=await window.razerCut.downloadAIAsset(asset);
+        const item=await inspectMedia(downloaded);
+        if(item.kind==='video'&&!(item.duration>0))throw new Error('Could not read the duration of a downloaded B-roll video.');
         if(asset.assetId)assetIdMap.set(asset.assetId,item.id);
         added.push(item);
         if(item.kind==='video')setVideos(old=>[...old,item]);else setImages(old=>[...old,item]);
@@ -160,7 +162,7 @@ export default function App() {
       const operations=result.operations.map(op=>op.mediaId&&assetIdMap.has(op.mediaId)?{...op,mediaId:assetIdMap.get(op.mediaId)}:op);
       for(const asset of added){
         const original=(result.assets||[]).find(a=>assetIdMap.get(a.assetId)===asset.id);
-        if(Number.isFinite(Number(original?.timelineStart)))operations.push({type:'add_clip',mediaId:asset.id,track:original.track==='video'?'video':'overlay',timelineStart:Number(original.timelineStart),sourceStart:0,sourceEnd:Number(original.duration)||asset.duration||5});
+        if(Number.isFinite(Number(original?.timelineStart)))operations.push({type:'add_clip',mediaId:asset.id,track:original.track==='video'?'video':'overlay',timelineStart:Number(original.timelineStart),sourceStart:0,sourceEnd:Number(asset.duration)||Number(original.duration)||5});
       }
       const snapshot={tracks,videos,images,audioFiles};
       const next=applyAIPlan(tracks,mediaForPlan,{operations});
