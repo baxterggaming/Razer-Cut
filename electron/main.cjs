@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net, safeStorage } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -115,6 +115,22 @@ app.whenReady().then(()=>{
     };
     const project = { ...raw, videos: (raw.videos || []).map(restore), images: (raw.images || []).map(restore), audioFiles: (raw.audioFiles || []).map(restore), tracks: raw.tracks.map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
     return { canceled: false, filePath, name: path.basename(filePath), project };
+  });
+  ipcMain.handle('ai:get-access-token', async () => {
+    if (!safeStorage.isEncryptionAvailable()) return '';
+    const tokenPath = path.join(app.getPath('userData'), 'ai-access-token.bin');
+    try {
+      const encrypted = await fs.promises.readFile(tokenPath);
+      return safeStorage.decryptString(encrypted);
+    } catch { return ''; }
+  });
+  ipcMain.handle('ai:save-access-token', async (_, token) => {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure token storage is unavailable on this device.');
+    if (typeof token !== 'string' || token.length > 300) throw new Error('Invalid AI service access token.');
+    const tokenPath = path.join(app.getPath('userData'), 'ai-access-token.bin');
+    if (!token) { await fs.promises.rm(tokenPath, { force: true }); return true; }
+    await fs.promises.writeFile(tokenPath, safeStorage.encryptString(token), { mode: 0o600 });
+    return true;
   });
   ipcMain.handle('ai:run', async (_, endpoint, accessToken, request) => {
     let target;
