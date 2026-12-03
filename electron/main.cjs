@@ -141,7 +141,7 @@ app.whenReady().then(()=>{
     const ids = [...new Set(request.referenceMediaIds)].slice(0, 4);
     const mediaMap = new Map(request.media.filter(item => ['video', 'image'].includes(item.kind)).map(item => [item.id, item]));
     const selected = new Set(ids);
-    const mediaToInspect = request.media.filter(item => ['video', 'image'].includes(item.kind)).slice(0, 12);
+    const mediaToInspect = (request.task === 'rough_cut' ? request.media.filter(item => ['video', 'image'].includes(item.kind)).slice(0, 12) : request.media.filter(item => selected.has(item.id) && ['video', 'image'].includes(item.kind)).slice(0, 4));
     for (const id of ids) {
       const item = mediaMap.get(id);
       if (item && !mediaToInspect.some(entry => entry.id === id)) mediaToInspect.push(item);
