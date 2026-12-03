@@ -115,15 +115,20 @@ export default function App() {
   async function openProject(){try{const result=await window.razerCut?.openProject?.();if(result?.canceled)return;const p=result.project||{};setVideos(p.videos||[]);setImages(p.images||[]);setAudioFiles(p.audioFiles||[]);setTracks(p.tracks||initialTracks);setHistory([]);setFuture([]);setSelectedClip(null);setProjectPath(result.filePath);setProjectName(result.name);setUpdate('Project opened');}catch(error){setUpdate('Open failed: '+(error?.message||'Invalid project file'));}}
   async function exportTimeline(){const clips=sortClips(tracks[0].clips).map(c=>({id:c.id,start:c.start||0,end:c.end||0,timelineStart:timelineStart(c),color:c.color||{}}));const audio=tracks[2].clips.map(c=>({id:c.id,volume:c.volume??1,start:c.start||0,end:c.end||0,offsetMs:Math.max(0,Math.round(timelineStart(c)*1000))}));if(!clips.length){setUpdate('Add video clips before exporting');return;}setExporting(true);setExportProgress(0);setUpdate('Preparing MP4 export…');try{const result=await window.razerCut?.exportMp4?.(clips,audio);if(result?.canceled)setUpdate('Export cancelled');else setUpdate('Export saved: '+result.filePath);}catch(error){setUpdate('Export failed: '+(error?.message||'Unknown error'));}finally{setExporting(false);}}
   async function runAIEdit(overridePrompt=null, replay=false){
-    const text=String(overridePrompt??prompt).trim();
+    const saved=replay?lastAIRequest:null;
+    const text=String(overridePrompt??saved?.prompt??prompt).trim();
+    const referenceUrl=saved?.referenceUrl??aiReferenceUrl;
+    const referenceMediaIds=saved?.referenceMediaIds??selectedAIRefs;
+    const task=saved?.task??(mode==='AI Edit'?'rough_cut':'assistant_command');
     if(!aiEndpoint.trim()){setUpdate('Connect an AI service URL before running AI Edit');setAiMessages(m=>[...m,{role:'assistant',text:'AI service is not connected yet. Add your secure HTTPS AI endpoint above. Razer Cut will not pretend to run AI when no service is connected.'}]);return;}
-    if(!text&&!aiReferenceUrl.trim()){setUpdate('Describe the edit or add a reference link');return;}
-    if(aiReferenceUrl.trim()){
-      let ref;try{ref=new URL(aiReferenceUrl.trim());}catch{setUpdate('Enter a valid YouTube, TikTok, or Instagram reference URL');return;}
+    if(!text&&!referenceUrl.trim()){setUpdate('Describe the edit or add a reference link');return;}
+    if(referenceUrl.trim()){
+      let ref;try{ref=new URL(referenceUrl.trim());}catch{setUpdate('Enter a valid YouTube, TikTok, or Instagram reference URL');return;}
       if(!['youtube.com','www.youtube.com','youtu.be','tiktok.com','www.tiktok.com','instagram.com','www.instagram.com'].includes(ref.hostname)){setUpdate('Reference links must be from YouTube, TikTok, or Instagram');return;}
     }
+    if(referenceMediaIds.length>4){setUpdate('Choose no more than four reference files');return;}
     const allMedia=[...videos,...images,...audioFiles];
-    const request={task:mode==='AI Edit'?'rough_cut':'assistant_command',prompt:text,referenceUrl:aiReferenceUrl.trim()||null,referenceMediaIds:selectedAIRefs,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,color:clip.color||{}}))}))};
+    const request={task,prompt:text,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,color:clip.color||{}}))}))};
     if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds:selectedAIRefs,task:request.task});
     setAiBusy(true);setAiMessages(m=>[...m,{role:'user',text:text||'Create an edit from my reference.'}]);setUpdate('AI is analyzing your project…');
     try{
