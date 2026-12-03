@@ -64,7 +64,7 @@ app.whenReady().then(()=>{
   ipcMain.handle('export:mp4', async (event, clips, audioClips = [], overlayClips = [], exportOptions = {}) => {
     if (!Array.isArray(clips) || !clips.length) throw new Error('Add video clips to the timeline before exporting.');
     exportCancelRequested = false;
-    const runExportFfmpeg = args => runFfmpeg(args, child => { activeExportChild = child; });
+    const runExportFfmpeg = args => { if (exportCancelRequested) return Promise.reject(new Error('Export cancelled.')); return runFfmpeg(args, child => { activeExportChild = child; }); };
     const dimensions = exportOptions.resolution === '720p' ? { width: 1280, height: 720 } : { width: 1920, height: 1080 };
     const crf = exportOptions.quality === 'draft' ? 26 : exportOptions.quality === 'high' ? 17 : 20;
     const selected = clips.map(clip => {
