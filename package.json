@@ -15,7 +15,8 @@
     "postinstall": "electron-builder install-app-deps",
     "build:mac:x64": "npm run build && electron-builder --mac dmg zip --x64 --publish never",
     "build:mac:arm64": "npm run build && electron-builder --mac dmg zip --arm64 --publish never",
-    "build:mac:universal": "npm run build && electron-builder --mac dmg zip --universal --publish never"
+    "build:mac:universal": "npm run build && electron-builder --mac dmg zip --universal --publish never",
+    "test": "node --test"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
