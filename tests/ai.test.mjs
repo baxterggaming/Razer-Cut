@@ -25,13 +25,14 @@ test('applies AI rough-cut clips and synchronized caption clips', () => {
   assert.equal(tracks[0].clips.length, 0);
 });
 
-test('applies AI color and move operations to existing clips', () => {
-  const base = tracks.map((track, i) => ({ ...track, clips: i === 0 ? [{ clipId: 'clip-1', timelineStart: 0, color: {} }] : [] }));
+test('applies AI color and move operations without treating null values as zero', () => {
+  const base = tracks.map((track, i) => ({ ...track, clips: i === 0 ? [{ clipId: 'clip-1', timelineStart: 0, color: { saturation: 1 } }] : [] }));
   const result = applyAIPlan(base, media, { operations: [
-    { type: 'color', clipId: 'clip-1', brightness: 0.1, contrast: 1.2 },
+    { type: 'color', clipId: 'clip-1', brightness: 0.1, contrast: 1.2, saturation: null },
     { type: 'move_clip', clipId: 'clip-1', timelineStart: 4 }
   ] });
   assert.equal(result[0].clips[0].timelineStart, 4);
   assert.equal(result[0].clips[0].color.brightness, 0.1);
   assert.equal(result[0].clips[0].color.contrast, 1.2);
+  assert.equal(result[0].clips[0].color.saturation, 1);
 });
