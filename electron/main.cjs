@@ -75,7 +75,10 @@ app.whenReady().then(()=>{
       const start = Math.max(0, Number(clip.start) || 0);
       const end = Math.max(0, Number(clip.end) || 0);
       if (end <= start) throw new Error('A video clip has an invalid source range.');
-      const duration = end - start;\n      const fadeIn = Math.max(0, Math.min(duration, Number(clip.fadeIn) || 0));\n      const fadeOut = Math.max(0, Math.min(duration, Number(clip.fadeOut) || 0));\n      return { file, start, end, fadeIn, fadeOut, timelineStart: Math.max(0, Number(clip.timelineStart) || 0), brightness: Math.max(-1, Math.min(1, Number(color.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(color.contrast ?? 1))), saturation: Math.max(0, Math.min(3, Number(color.saturation ?? 1))) };
+      const duration = end - start;
+      const fadeIn = Math.max(0, Math.min(duration, Number(clip.fadeIn) || 0));
+      const fadeOut = Math.max(0, Math.min(duration, Number(clip.fadeOut) || 0));
+      return { file, start, end, fadeIn, fadeOut, timelineStart: Math.max(0, Number(clip.timelineStart) || 0), brightness: Math.max(-1, Math.min(1, Number(color.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(color.contrast ?? 1))), saturation: Math.max(0, Math.min(3, Number(color.saturation ?? 1))) };
     }).sort((a, b) => a.timelineStart - b.timelineStart);
     const audio = audioClips.map(item => {
       const file = mediaFiles.get(item.id);
