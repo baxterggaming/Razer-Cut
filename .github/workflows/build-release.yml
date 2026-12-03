@@ -2,7 +2,7 @@ name: Build Razer Cut installers
 
 concurrency:
   group: razer-cut-release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 on:
   push:
