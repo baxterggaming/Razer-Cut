@@ -116,6 +116,58 @@ app.whenReady().then(()=>{
     const project = { ...raw, videos: (raw.videos || []).map(restore), images: (raw.images || []).map(restore), audioFiles: (raw.audioFiles || []).map(restore), tracks: raw.tracks.map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
     return { canceled: false, filePath, name: path.basename(filePath), project };
   });
+  ipcMain.handle('ai:run', async (_, endpoint, request) => {
+    let target;
+    try { target = new URL(endpoint); } catch { throw new Error('Enter a valid HTTPS AI service URL first.'); }
+    if (target.protocol !== 'https:' || target.username || target.password) throw new Error('The AI service must use a secure HTTPS URL.');
+    if (!request || typeof request !== 'object' || !Array.isArray(request.referenceMediaIds)) throw new Error('Invalid AI edit request.');
+    const ids = [...new Set(request.referenceMediaIds)].slice(0, 4);
+    const form = new FormData();
+    form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids }));
+    let totalBytes = 0;
+    for (const id of ids) {
+      const file = mediaFiles.get(id);
+      if (!file || !fs.existsSync(file)) throw new Error('A selected AI reference file is missing. Re-import it and try again.');
+      const stat = await fs.promises.stat(file);
+      totalBytes += stat.size;
+      if (totalBytes > 80 * 1024 * 1024) throw new Error('AI reference uploads are limited to 80 MB total.');
+      const data = await fs.promises.readFile(file);
+      form.append('referenceFiles', new Blob([data]), path.basename(file));
+    }
+    let response;
+    try {
+      response = await fetch(target, { method: 'POST', body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
+    } catch (error) {
+      throw new Error('Could not reach the AI service: ' + (error?.message || 'network error'));
+    }
+    if (!response.ok) throw new Error('AI service returned HTTP ' + response.status + '.');
+    let result;
+    try { result = await response.json(); } catch { throw new Error('AI service returned an unreadable response.'); }
+    if (!result || !Array.isArray(result.operations)) throw new Error('AI service response must include an operations array.');
+    return result;
+  });
+  ipcMain.handle('ai:download-asset', async (_, asset) => {
+    if (!asset || typeof asset.downloadUrl !== 'string') throw new Error('AI asset has no download URL.');
+    let target;
+    try { target = new URL(asset.downloadUrl); } catch { throw new Error('AI asset URL is invalid.'); }
+    if (target.protocol !== 'https:' || target.username || target.password) throw new Error('AI assets must be delivered over HTTPS.');
+    const kind = asset.kind === 'video' ? 'video' : 'image';
+    const ext = path.extname(target.pathname).toLowerCase();
+    const allowed = kind === 'video' ? ['.mp4', '.mov', '.webm'] : ['.png', '.jpg', '.jpeg', '.webp'];
+    if (!allowed.includes(ext)) throw new Error('AI asset format is not supported.');
+    const response = await fetch(target, { signal: AbortSignal.timeout(60000), redirect: 'error' });
+    if (!response.ok) throw new Error('Could not download AI asset (' + response.status + ').');
+    const data = Buffer.from(await response.arrayBuffer());
+    if (!data.length || data.length > 60 * 1024 * 1024) throw new Error('AI asset must be smaller than 60 MB.');
+    const folder = path.join(app.getPath('videos'), 'Razer Cut', 'AI Assets');
+    await fs.promises.mkdir(folder, { recursive: true });
+    const safeName = String(asset.name || ('AI-asset' + ext)).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 100);
+    const filePath = path.join(folder, safeName.toLowerCase().endsWith(ext) ? safeName : safeName + ext);
+    await fs.promises.writeFile(filePath, data);
+    const id = require('node:crypto').randomUUID();
+    mediaFiles.set(id, filePath);
+    return { id, name: path.basename(filePath), path: filePath, url: 'rcmedia://' + id + '/source', kind, size: data.length, duration: Number(asset.duration) || (kind === 'image' ? 5 : 0), aiGenerated: true, license: String(asset.license || 'License details not supplied by AI service') };
+  });
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
   ipcMain.handle('app:quit-and-install',()=>{autoUpdater.quitAndInstall();return true;});
