@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -27,7 +27,7 @@ app.whenReady().then(() => {
     const id = new URL(request.url).hostname;
     const file = mediaFiles.get(id);
     if (!file || !fs.existsSync(file)) return new Response('Media unavailable', { status: 404 });
-    return fetch(pathToFileURL(file).toString());
+    return net.fetch(pathToFileURL(file).toString());
   });
   ipcMain.handle('media:pick', async (_, kind) => {
     const filters = kind === 'image'
