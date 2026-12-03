@@ -2,55 +2,62 @@ const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('e
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
+const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-
 let win;
 const mediaFiles = new Map();
 protocol.registerSchemesAsPrivileged([{ scheme: 'rcmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
-
 function createWindow() {
-  win = new BrowserWindow({
-    width: 1500, height: 940, minWidth: 1050, minHeight: 680,
-    backgroundColor: '#090b10', frame: process.platform === 'darwin',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
-    titleBarOverlay: process.platform === 'win32' ? { color: '#10131b', symbolColor: '#dce3f1', height: 38 } : false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
-  });
-  if (process.env.VITE_DEV_SERVER_URL) win.loadURL(process.env.VITE_DEV_SERVER_URL);
-  else win.loadFile(path.join(__dirname, '../dist/index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  if (app.isPackaged) autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  win = new BrowserWindow({ width:1500,height:940,minWidth:1050,minHeight:680,backgroundColor:'#090b10',frame:process.platform==='darwin',titleBarStyle:process.platform==='darwin'?'hiddenInset':'hidden',titleBarOverlay:process.platform==='win32'?{color:'#10131b',symbolColor:'#dce3f1',height:38}:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true} });
+  if(process.env.VITE_DEV_SERVER_URL) win.loadURL(process.env.VITE_DEV_SERVER_URL); else win.loadFile(path.join(__dirname,'../dist/index.html'));
+  win.webContents.setWindowOpenHandler(({url})=>{shell.openExternal(url);return {action:'deny'};});
+  if(app.isPackaged) autoUpdater.checkForUpdatesAndNotify().catch(()=>{});
 }
-
-app.whenReady().then(() => {
-  protocol.handle('rcmedia', request => {
-    const id = new URL(request.url).hostname;
-    const file = mediaFiles.get(id);
-    if (!file || !fs.existsSync(file)) return new Response('Media unavailable', { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
+function runFfmpeg(args) {
+  return new Promise((resolve,reject)=>{
+    const ffmpegPath=require('ffmpeg-static');
+    if(!ffmpegPath)return reject(new Error('FFmpeg binary was not found.'));
+    const child=spawn(ffmpegPath,args,{windowsHide:true});let stderr='';
+    child.stderr.on('data',chunk=>{stderr+=chunk.toString();if(stderr.length>12000)stderr=stderr.slice(-12000);});
+    child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error(stderr.slice(-1800)||'FFmpeg export failed.')));
   });
-  ipcMain.handle('media:pick', async (_, kind) => {
-    const filters = kind === 'image'
-      ? [{ name: 'Images', extensions: ['png','jpg','jpeg','webp','gif','bmp'] }]
-      : [{ name: 'Videos', extensions: ['mp4','mov','mkv','webm','m4v','avi'] }];
-    const result = await dialog.showOpenDialog(win, { properties: ['openFile','multiSelections'], filters });
-    if (result.canceled) return [];
-    return result.filePaths.map(file => {
-      const id = require('node:crypto').randomUUID();
-      mediaFiles.set(id, file);
-      return { id, name: path.basename(file), path: file, url: `rcmedia://${id}/source`, kind, size: fs.statSync(file).size };
-    });
+}
+app.whenReady().then(()=>{
+  protocol.handle('rcmedia',request=>{const id=new URL(request.url).hostname;const file=mediaFiles.get(id);if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});return net.fetch(pathToFileURL(file).toString());});
+  ipcMain.handle('media:pick',async(_,kind)=>{
+    const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
+    const result=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters});if(result.canceled)return [];
+    return result.filePaths.map(file=>{const id=require('node:crypto').randomUUID();mediaFiles.set(id,file);return {id,name:path.basename(file),path:file,url:'rcmedia://'+id+'/source',kind,size:fs.statSync(file).size};});
   });
-  ipcMain.handle('app:version', () => app.getVersion());
-  ipcMain.handle('app:check-updates', async () => {
-    if (!app.isPackaged) return { status: 'dev' };
-    return autoUpdater.checkForUpdates();
+  ipcMain.handle('export:mp4',async(event,clips)=>{
+    if(!Array.isArray(clips)||!clips.length)throw new Error('Add video clips to the timeline before exporting.');
+    const selected=clips.map(clip=>{const file=mediaFiles.get(clip.id);if(!file||!fs.existsSync(file))throw new Error('A timeline clip is missing its source. Re-import it and try again.');return {file,start:Math.max(0,Number(clip.start)||0),end:Number(clip.end)||0};});
+    const save=await dialog.showSaveDialog(win,{title:'Export Razer Cut video',defaultPath:path.join(app.getPath('videos'),'Razer-Cut-Export.mp4'),filters:[{name:'MP4 Video',extensions:['mp4']}]});
+    if(save.canceled||!save.filePath)return {canceled:true};
+    const tempDir=await fs.promises.mkdtemp(path.join(os.tmpdir(),'razer-cut-export-'));
+    try{
+      const parts=[];
+      for(let i=0;i<selected.length;i++){
+        const item=selected[i],part=path.join(tempDir,'part-'+String(i).padStart(4,'0')+'.mp4'),args=['-y'];
+        if(item.start>0)args.push('-ss',String(item.start));
+        args.push('-i',item.file);if(item.end>item.start)args.push('-t',String(item.end-item.start));
+        args.push('-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p','-c:v','libx264','-preset','veryfast','-crf','20','-c:a','aac','-b:a','192k','-ar','48000','-ac','2','-avoid_negative_ts','make_zero',part);
+        event.sender.send('export:progress',{percent:Math.round(i/selected.length*85),message:'Preparing clip '+(i+1)+' of '+selected.length});await runFfmpeg(args);parts.push(part);
+      }
+      const listFile=path.join(tempDir,'concat.txt');
+      await fs.promises.writeFile(listFile,parts.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join('\n'));
+      event.sender.send('export:progress',{percent:90,message:'Combining clips…'});
+      await runFfmpeg(['-y','-f','concat','-safe','0','-i',listFile,'-c','copy','-movflags','+faststart',save.filePath]);
+      event.sender.send('export:progress',{percent:100,message:'Export complete'});return {canceled:false,filePath:save.filePath};
+    }finally{await fs.promises.rm(tempDir,{recursive:true,force:true});}
   });
-  autoUpdater.on('update-available', () => win?.webContents.send('updates:status', 'available'));
-  autoUpdater.on('update-downloaded', () => win?.webContents.send('updates:status', 'downloaded'));
-  autoUpdater.on('error', error => win?.webContents.send('updates:status', error.message));
-  createWindow();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  ipcMain.handle('app:version',()=>app.getVersion());
+  ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
+  autoUpdater.on('update-available',()=>win?.webContents.send('updates:status','available'));
+  autoUpdater.on('update-downloaded',()=>win?.webContents.send('updates:status','downloaded'));
+  autoUpdater.on('error',error=>win?.webContents.send('updates:status',error.message));
+  createWindow();app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
 });
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-autoUpdater.on('update-downloaded', () => { /* User chooses restart/install from the update UI in a later release. */ });
+app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+autoUpdater.on('update-downloaded',()=>{});
