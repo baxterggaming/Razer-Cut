@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('razerCut', {
   pickMedia: kind => ipcRenderer.invoke('media:pick', kind),
   exportMp4: (clips, audio) => ipcRenderer.invoke('export:mp4', clips, audio),
+  saveProject: (project, filePath) => ipcRenderer.invoke('project:save', project, filePath),
+  openProject: () => ipcRenderer.invoke('project:open'),
   onExportProgress: callback => { const listener=(_,progress)=>callback(progress);ipcRenderer.on('export:progress',listener);return ()=>ipcRenderer.removeListener('export:progress',listener); },
   getVersion: () => ipcRenderer.invoke('app:version'),
   checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
