@@ -7,7 +7,7 @@ Razer Cut AI Edit connects to a private Cloudflare Worker which calls the OpenAI
 Razer Cut sends a multipart/form-data POST to the configured Worker URL:
 
 - `request`: JSON containing `task` (`rough_cut` or `assistant_command`), `prompt`, optional `referenceUrl`, selected reference IDs, media metadata, and the current timeline snapshot.
-- `referenceFiles`: JPEG/PNG/WebP visual references. The desktop app resizes selected images and samples selected videos into three still frames with FFmpeg. Maximum four selected source references, 16 resulting frames, and 14 MB total image data.
+- `referenceFiles`: JPEG/PNG/WebP visual references. The desktop app samples up to 12 project videos/images, plus selected reference media. Selected videos are sampled at up to three timestamps; other project videos are sampled once. Images are resized to JPEG. A maximum of 16 resulting frames and 14 MB total image data are sent.
 
 The request uses an app-specific bearer access token. The Worker separately uses its encrypted `OPENAI_API_KEY` secret to call the provider.
 
@@ -39,7 +39,7 @@ Track names are `video`, `overlay`, and `audio`. Captions are created on the sub
 
 ## AI behavior and limitations
 
-For `rough_cut`, the service analyzes sampled reference frames and media metadata to propose an editable rough cut. Still frames do not reveal motion or audio. The reference URL is included as text context only; the current Worker does not scrape or directly inspect social-platform links. For reliable visual reference analysis, import the reference clip and select it from the Media Pool.
+For `rough_cut`, the service analyzes sampled reference frames and media metadata to propose an editable rough cut. Still frames do not reveal motion or audio. The reference URL is included as text context only; the current Worker does not scrape or directly inspect social-platform links. For reliable visual reference analysis, import the reference clip into the Media Pool and select it. When AI Edit runs, preview frames from up to 12 project videos/images are also sent for analysis.
 
 For `assistant_command`, interpret the prompt against the current timeline and return only supported changes.
 
