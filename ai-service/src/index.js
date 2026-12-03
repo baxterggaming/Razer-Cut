@@ -39,7 +39,7 @@ function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
   const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip"]);
   const operations = plan.operations.slice(0, 100).filter(op => {
     if (!op || !allowed.has(op.type)) return false;
-    if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); return Boolean(media) && ["video", "overlay", "audio"].includes(op.track) && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
+    if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track); return Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
     if (op.type === "caption") return typeof op.text === "string" && op.text.trim().length > 0 && Number.isFinite(Number(op.timelineStart)) && Number.isFinite(Number(op.duration));
     return typeof op.clipId === "string" && clipIds.has(op.clipId);
   }).map(op => {
@@ -88,13 +88,13 @@ async function findCommonsAssets(suggestions, timeline) {
       const kind = ["mp4", "webm"].includes(ext) ? "video" : "image";
       const metadata = info.extmetadata || {};
       const license = String(metadata.LicenseShortName?.value || "");
-      if (!/(CC0|CC BY|CC BY-SA|Public domain)/i.test(license)) continue;
+      if (!/^(CC0|CC BY(?:-SA)?(?:\s|$)|Public domain)/i.test(license.trim())) continue;
       const strip = value => String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim().slice(0, 300);
       const title = String(page.title || "Wikimedia Commons media").replace(/^File:/, "");
       const sourceUrl = "https://commons.wikimedia.org/wiki/" + encodeURIComponent(String(page.title || "").replace(/ /g, "_"));
       const downloadUrl = kind === "image" && info.thumburl ? info.thumburl : info.url;
       const name = title.replace(/[^a-z0-9._-]+/gi, "-").slice(0, 90) || "commons-asset";
-      const duration = kind === "image" ? 5 : 5;
+      const duration = kind === "image" ? 5 : 0;
       const slot = assets.length;
       const suggestedStart = sequenceEnd > duration ? Math.max(0, Math.min(sequenceEnd - duration, sequenceEnd * (slot + 1) / (suggestionsToSearch.length + 1))) : 0;
       assets.push({
@@ -110,6 +110,7 @@ async function findCommonsAssets(suggestions, timeline) {
   }
   return assets;
 }
+
 
 export default {
   async fetch(request, env) {
@@ -147,6 +148,7 @@ export default {
       task: payload.task,
       prompt: payload.prompt.slice(0, 4000),
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
+      visualSamples: Array.isArray(payload.visualSamples) ? payload.visualSamples.slice(0, 16).map(sample => ({ mediaId: String(sample.mediaId || "").slice(0, 100), name: String(sample.name || "").slice(0, 120), timestamp: Number.isFinite(Number(sample.timestamp)) ? Number(sample.timestamp) : null })) : [],
       media: payload.media.slice(0, 80).map(item => ({ id: String(item.id).slice(0, 100), name: String(item.name).slice(0, 140), kind: String(item.kind).slice(0, 20), duration: Math.max(0, Math.min(7200, Number(item.duration) || 0)), width: Number(item.width) || 0, height: Number(item.height) || 0 })),
       timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, color: clip.color || {} })) : [] }))
     };
@@ -166,7 +168,7 @@ export default {
       "Do not claim transitions, keyframes, compositing or exported overlays were applied; they are not supported.",
       "B-roll suggestions are search terms only; do not invent links, downloads or licenses.",
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
-      "The attached image, if present, is one still frame. Do not infer motion or audio from it."
+      "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
     ].join("\n");
     const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [{ type: "add_clip", mediaId: "existing media ID", track: "video", timelineStart: 0, sourceStart: 0, sourceEnd: 5 }], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;

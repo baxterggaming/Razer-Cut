@@ -1,0 +1,10 @@
+name = "razer-cut-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-15"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[vars]
+ALLOWED_ORIGINS = ""

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net, safeStorage } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -17,6 +17,8 @@ function getFfmpegPath() {
 }
 autoUpdater.allowPrerelease = true;
 let win;
+let activeExportChild = null;
+let exportCancelRequested = false;
 const mediaFiles = new Map();
 protocol.registerSchemesAsPrivileged([{ scheme: 'rcmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 function createWindow() {
@@ -34,47 +36,215 @@ function detectAudio(file) {
     child.on('close', () => resolve(/\bAudio:/i.test(output)));
   });
 }
-function runFfmpeg(args) {
+function runFfmpeg(args, onSpawn = null) {
   return new Promise((resolve,reject)=>{
     const ffmpegPath=getFfmpegPath();
     if(!ffmpegPath)return reject(new Error('FFmpeg binary was not found.'));
-    const child=spawn(ffmpegPath,args,{windowsHide:true});let stderr='';
+    const child=spawn(ffmpegPath,args,{windowsHide:true});if(onSpawn)onSpawn(child);let stderr='';
     child.stderr.on('data',chunk=>{stderr+=chunk.toString();if(stderr.length>12000)stderr=stderr.slice(-12000);});
     child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error(stderr.slice(-1800)||'FFmpeg export failed.')));
   });
 }
 app.whenReady().then(()=>{
   protocol.handle('rcmedia',request=>{const id=new URL(request.url).hostname;const file=mediaFiles.get(id);if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});return net.fetch(pathToFileURL(file).toString());});
+  ipcMain.handle('media:relink',async(_,id,kind)=>{
+    if(typeof id!=='string'||!id)throw new Error('Invalid media reference.');
+    const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
+    const result=await dialog.showOpenDialog(win,{title:'Relink missing media',properties:['openFile'],filters});
+    if(result.canceled||!result.filePaths[0])return {canceled:true};
+    const file=result.filePaths[0];mediaFiles.set(id,file);
+    return {canceled:false,path:file,filePath:file,name:path.basename(file),size:fs.statSync(file).size,url:'rcmedia://'+id+'/source'};
+  });
   ipcMain.handle('media:pick',async(_,kind)=>{
     const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
     const result=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters});if(result.canceled)return [];
     return result.filePaths.map(file=>{const id=require('node:crypto').randomUUID();mediaFiles.set(id,file);return {id,name:path.basename(file),path:file,url:'rcmedia://'+id+'/source',kind,size:fs.statSync(file).size};});
   });
-  ipcMain.handle('export:mp4',async(event,clips,audioClips=[])=>{
-    if(!Array.isArray(clips)||!clips.length)throw new Error('Add video clips to the timeline before exporting.');
-    const selected=clips.map(clip=>{const file=mediaFiles.get(clip.id);if(!file||!fs.existsSync(file))throw new Error('A timeline clip is missing its source. Re-import it and try again.');return {file,start:Math.max(0,Number(clip.start)||0),end:Number(clip.end)||0};});
-    const audio=audioClips.map(item=>{const file=mediaFiles.get(item.id);if(!file||!fs.existsSync(file))throw new Error('An audio track source is missing. Re-import it and try again.');const raw=Number(item.volume);return {file,volume:Math.max(0,Math.min(2,Number.isFinite(raw)?raw:1)),start:Math.max(0,Number(item.start)||0),end:Math.max(0,Number(item.end)||0),offsetMs:Math.max(0,Math.round(Number(item.offsetMs)||0))};});
-    const save=await dialog.showSaveDialog(win,{title:'Export Razer Cut video',defaultPath:path.join(app.getPath('videos'),'Razer-Cut-Export.mp4'),filters:[{name:'MP4 Video',extensions:['mp4']}]});
-    if(save.canceled||!save.filePath)return {canceled:true};
-    const tempDir=await fs.promises.mkdtemp(path.join(os.tmpdir(),'razer-cut-export-'));
-    try{
-      const parts=[];
-      for(let i=0;i<selected.length;i++){
-        const item=selected[i],part=path.join(tempDir,'part-'+String(i).padStart(4,'0')+'.mp4'),args=['-y'];
-        if(item.start>0)args.push('-ss',String(item.start));
-        const hasAudio = await detectAudio(item.file);
-        args.push('-i',item.file);
-        if (!hasAudio) args.push('-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000');
-        if(item.end>item.start)args.push('-t',String(item.end-item.start));
-        args.push('-map','0:v:0','-map',hasAudio?'0:a:0?':'1:a:0','-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p','-af','aresample=48000','-shortest','-c:v','libx264','-preset','veryfast','-crf','20','-c:a','aac','-b:a','192k','-ar','48000','-ac','2','-avoid_negative_ts','make_zero',part);
-        event.sender.send('export:progress',{percent:Math.round(i/selected.length*85),message:'Preparing clip '+(i+1)+' of '+selected.length});await runFfmpeg(args);parts.push(part);
+  ipcMain.on('export:cancel', () => { exportCancelRequested = true; if (activeExportChild && !activeExportChild.killed) activeExportChild.kill('SIGTERM'); });
+  ipcMain.handle('export:mp4', async (event, clips, audioClips = [], overlayClips = [], exportOptions = {}) => {
+    if (!Array.isArray(clips) || !clips.length) throw new Error('Add video clips to the timeline before exporting.');
+    exportCancelRequested = false;
+    const runExportFfmpeg = args => { if (exportCancelRequested) return Promise.reject(new Error('Export cancelled.')); return runFfmpeg(args, child => { activeExportChild = child; }); };
+    const outputHeight = exportOptions.resolution === '720p' ? 720 : 1080;
+    const aspectRatio = ['9:16', '1:1'].includes(exportOptions.aspectRatio) ? exportOptions.aspectRatio : '16:9';
+    const dimensions = aspectRatio === '9:16' ? { width: Math.round(outputHeight * 9 / 16 / 2) * 2, height: outputHeight } : aspectRatio === '1:1' ? { width: outputHeight, height: outputHeight } : { width: Math.round(outputHeight * 16 / 9 / 2) * 2, height: outputHeight };
+    const frameFit = aspectRatio === '16:9' ? 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2' : 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=increase,crop=' + dimensions.width + ':' + dimensions.height;
+    const crf = exportOptions.quality === 'draft' ? 26 : exportOptions.quality === 'high' ? 17 : 20;
+    const frameRate = ['24','30','60'].includes(String(exportOptions.frameRate)) ? Number(exportOptions.frameRate) : 30;
+    const selected = clips.map(clip => {
+      const file = mediaFiles.get(clip.id);
+      if (!file || !fs.existsSync(file)) throw new Error('A timeline clip is missing its source. Re-import it and try again.');
+      const color = clip.color || {};
+      const start = Math.max(0, Number(clip.start) || 0);
+      const end = Math.max(0, Number(clip.end) || 0);
+      if (end <= start) throw new Error('A video clip has an invalid source range.');
+      const duration = end - start;
+      const fadeIn = Math.max(0, Math.min(duration, Number(clip.fadeIn) || 0));
+      const fadeOut = Math.max(0, Math.min(duration, Number(clip.fadeOut) || 0));
+      return { file, start, end, fadeIn, fadeOut, timelineStart: Math.max(0, Number(clip.timelineStart) || 0), brightness: Math.max(-1, Math.min(1, Number(color.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(color.contrast ?? 1))), saturation: Math.max(0, Math.min(3, Number(color.saturation ?? 1))) };
+    }).sort((a, b) => a.timelineStart - b.timelineStart);
+    const audio = audioClips.map(item => {
+      const file = mediaFiles.get(item.id);
+      if (!file || !fs.existsSync(file)) throw new Error('An audio track source is missing. Re-import it and try again.');
+      const raw = Number(item.volume);
+      const start = Math.max(0, Number(item.start) || 0); const end = Math.max(0, Number(item.end) || 0); const duration = Math.max(0, end - start); const fadeIn = Math.max(0, Math.min(duration, Number(item.fadeIn) || 0)); const fadeOut = Math.max(0, Math.min(duration, Number(item.fadeOut) || 0)); return { file, volume: Math.max(0, Math.min(2, Number.isFinite(raw) ? raw : 1)), start, end, duration, fadeIn, fadeOut, offsetMs: Math.max(0, Math.round(Number(item.offsetMs) || 0)) };
+    });
+    const save = await dialog.showSaveDialog(win, { title: 'Export Razer Cut video', defaultPath: path.join(app.getPath('videos'), 'Razer-Cut-Export.mp4'), filters: [{ name: 'MP4 Video', extensions: ['mp4'] }] });
+    if (save.canceled || !save.filePath) return { canceled: true };
+    const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'razer-cut-export-'));
+    try {
+      const overlays = [];
+      for (const item of overlayClips) {
+        const duration = Math.max(0, Number(item.duration) || 0);
+        if (duration <= 0) continue;
+        if (item.kind === 'caption') {
+          const text = String(item.text || '').trim().slice(0, 180);
+          if (!text) continue;
+          const escapeXml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+          const words = text.split(/\s+/);
+          const lines = [];
+          let line = '';
+          for (const word of words) {
+            const candidate = line ? line + ' ' + word : word;
+            if (candidate.length > 42 && line) { lines.push(line); line = word; } else line = candidate;
+          }
+          if (line) lines.push(line);
+          const shown = lines.slice(0, 3);
+          const textSvg = shown.map((value, index) => '<text x="960" y="' + (930 + index * 62 - (shown.length - 1) * 31) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="54" font-weight="700" fill="#ffffff" stroke="#10131b" stroke-width="7" paint-order="stroke">' + escapeXml(value) + '</text>').join('');
+          const svg = '<svg width="1920" height="1080" xmlns="http://www.w3.org/2000/svg"><rect x="180" y="' + (870 - (shown.length - 1) * 34) + '" width="1560" height="' + (112 + (shown.length - 1) * 68) + '" rx="24" fill="#080b12" fill-opacity=".48"/>' + textSvg + '</svg>';
+          const png = path.join(tempDir, 'caption-' + overlays.length + '.png');
+          await require('sharp')(Buffer.from(svg)).png().toFile(png);
+          overlays.push({ file: png, kind: 'image', timelineStart: Math.max(0, Number(item.timelineStart) || 0), duration, generated: true });
+        } else if (['image', 'video'].includes(item.kind)) {
+          const file = mediaFiles.get(item.id);
+          if (!file || !fs.existsSync(file)) throw new Error('An overlay source is missing. Re-import it and try again.');
+          overlays.push({ file, kind: item.kind, start: Math.max(0, Number(item.start) || 0), duration, timelineStart: Math.max(0, Number(item.timelineStart) || 0) });
+        }
       }
-      const listFile=path.join(tempDir,'concat.txt');
-      await fs.promises.writeFile(listFile,parts.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join('\n'));
-      event.sender.send('export:progress',{percent:90,message:'Combining clips…'});
-      const finalArgs=['-y','-f','concat','-safe','0','-i',listFile];for(const item of audio)finalArgs.push('-i',item.file);if(audio.length){const filters=['[0:a]anull[base]'];audio.forEach((item,i)=>{const trim='atrim=start='+item.start+(item.end>item.start?':end='+item.end:'');filters.push('['+(i+1)+':a]'+trim+',asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume='+item.volume+',adelay='+item.offsetMs+'|'+item.offsetMs+'[aud'+i+']');});filters.push('[base]'+audio.map((_,i)=>'[aud'+i+']').join('')+'amix=inputs='+(audio.length+1)+':duration=first:dropout_transition=2[aout]');finalArgs.push('-filter_complex',filters.join(';'),'-map','0:v:0','-map','[aout]','-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000','-ac','2');}else finalArgs.push('-c','copy');finalArgs.push('-movflags','+faststart',save.filePath);await runFfmpeg(finalArgs);
-      event.sender.send('export:progress',{percent:100,message:'Export complete'});return {canceled:false,filePath:save.filePath};
-    }finally{await fs.promises.rm(tempDir,{recursive:true,force:true});}
+      const parts = [];
+      let timelineCursor = 0;
+      for (let i = 0; i < selected.length; i++) {
+        const item = selected[i];
+        const gap = Math.max(0, item.timelineStart - timelineCursor);
+        if (gap > 0.04) {
+          const gapPart = path.join(tempDir, 'gap-' + String(i).padStart(4, '0') + '.mp4');
+          const gapArgs = ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=' + dimensions.width + 'x' + dimensions.height + ':r=' + frameRate + ':d=' + gap, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', gapPart];
+          await runExportFfmpeg(gapArgs); parts.push(gapPart); timelineCursor += gap;
+        }
+        const part = path.join(tempDir, 'part-' + String(i).padStart(4, '0') + '.mp4');
+        const args = ['-y'];
+        if (item.start > 0) args.push('-ss', String(item.start));
+        const hasAudio = await detectAudio(item.file);
+        args.push('-i', item.file);
+        if (!hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+        args.push('-t', String(item.end - item.start), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', ['eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation, frameFit, 'fps=' + frameRate, ...(item.fadeIn > 0 ? ['fade=t=in:st=0:d=' + item.fadeIn] : []), ...(item.fadeOut > 0 ? ['fade=t=out:st=' + Math.max(0, (item.end - item.start) - item.fadeOut) + ':d=' + item.fadeOut] : []), 'format=yuv420p'].join(','), '-af', 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
+        event.sender.send('export:progress', { percent: Math.round(i / selected.length * 65), message: 'Preparing video clip ' + (i + 1) + ' of ' + selected.length });
+        await runExportFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
+      }
+      const listFile = path.join(tempDir, 'concat.txt');
+      await fs.promises.writeFile(listFile, parts.map(file => "file '" + file.replace(/'/g, "'\\''") + "'").join('\n'));
+      event.sender.send('export:progress', { percent: 68, message: 'Preparing overlay and caption layers…' });
+      const finalArgs = ['-y', '-f', 'concat', '-safe', '0', '-i', listFile];
+      for (const item of audio) finalArgs.push('-i', item.file);
+      const overlayInputIndexes = [];
+      for (const item of overlays) {
+        const duration = item.duration;
+        if (item.kind === 'image') finalArgs.push('-loop', '1', '-t', String(duration), '-i', item.file);
+        else {
+          if (item.start > 0) finalArgs.push('-ss', String(item.start));
+          finalArgs.push('-t', String(duration), '-i', item.file);
+        }
+        overlayInputIndexes.push(finalArgs.filter((_, index) => index === 0).length + 0);
+      }
+      const audioInputStart = 1;
+      const overlayInputStart = 1 + audio.length;
+      const filters = [];
+      let videoLabel = '0:v';
+      if (overlays.length) {
+        filters.push('[0:v]setpts=PTS-STARTPTS[vbase0]');
+        videoLabel = 'vbase0';
+        overlays.forEach((item, index) => {
+          const inputIndex = overlayInputStart + index;
+          const outputLabel = 'vbase' + (index + 1);
+          const overlayLabel = 'ov' + index;
+          const startAt = item.timelineStart;
+          const endAt = startAt + item.duration;
+          const scale = Math.max(0.1, Math.min(2, Number(item.scale) || 1));
+          const opacity = Math.max(0, Math.min(1, Number(item.opacity ?? 1)));
+          const x = Math.max(-50, Math.min(50, Number(item.x) || 0));
+          const y = Math.max(-50, Math.min(50, Number(item.y) || 0));
+          const baseScale = dimensions.width + ':' + dimensions.height;
+          const prep = '[' + inputIndex + ':v]setpts=PTS-STARTPTS+' + startAt + '/TB,scale=' + baseScale + ':force_original_aspect_ratio=decrease,scale=trunc(iw*' + scale + '/2)*2:trunc(ih*' + scale + '/2)*2,format=rgba,colorchannelmixer=aa=' + opacity + '[' + overlayLabel + ']';
+          filters.push(prep);
+          const overlayX = '(W-w)/2+W*' + (x/100);
+          const overlayY = '(H-h)/2+H*' + (y/100);
+          filters.push("[" + videoLabel + "][" + overlayLabel + "]overlay=" + overlayX + ":" + overlayY + ":eof_action=pass:enable='between(t," + startAt + "," + endAt + ")'[" + outputLabel + "]");
+          videoLabel = outputLabel;
+        });
+      }
+      if (audio.length) {
+        filters.push('[0:a]anull[abase]');
+        audio.forEach((item, index) => {
+          const inputIndex = audioInputStart + index;
+          const trim = 'atrim=start=' + item.start + (item.end > item.start ? ':end=' + item.end : '');
+          let audioFilter = '[' + inputIndex + ':a]' + trim + ',asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=' + item.volume; if (item.fadeIn > 0) audioFilter += ',afade=t=in:st=0:d=' + item.fadeIn; if (item.fadeOut > 0) audioFilter += ',afade=t=out:st=' + Math.max(0, item.duration - item.fadeOut) + ':d=' + item.fadeOut; filters.push(audioFilter + ',adelay=' + item.offsetMs + '|' + item.offsetMs + '[aud' + index + ']');
+        });
+        filters.push('[abase]' + audio.map((_, index) => '[aud' + index + ']').join('') + 'amix=inputs=' + (audio.length + 1) + ':duration=first:dropout_transition=2[aout]');
+      }
+      const finalVideoLabel = overlays.length ? '[' + videoLabel + ']' : '0:v:0';
+      if (filters.length) finalArgs.push('-filter_complex', filters.join(';'));
+      finalArgs.push('-map', finalVideoLabel);
+      if (audio.length) finalArgs.push('-map', '[aout]');
+      else finalArgs.push('-map', '0:a:0?');
+      finalArgs.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', save.filePath);
+      event.sender.send('export:progress', { percent: 82, message: 'Rendering final video…' });
+      await runExportFfmpeg(finalArgs);
+      event.sender.send('export:progress', { percent: 100, message: 'Export complete' });
+      return { canceled: false, filePath: save.filePath };
+    } catch (error) {
+      if (exportCancelRequested) return { canceled: true };
+      throw error;
+    } finally {
+      activeExportChild = null;
+      exportCancelRequested = false;
+      await fs.promises.rm(tempDir, { recursive: true, force: true });
+    }
+  });
+  const restoreProjectMedia = project => {
+    const restore = item => {
+      const exists = item && item.path && fs.existsSync(item.path);
+      if (exists) mediaFiles.set(item.id, item.path);
+      return { ...item, missing: !exists, url: exists ? 'rcmedia://' + item.id + '/source' : '' };
+    };
+    return { ...project, videos: (project.videos || []).map(restore), images: (project.images || []).map(restore), audioFiles: (project.audioFiles || []).map(restore), tracks: (project.tracks || []).map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
+  };
+  ipcMain.handle('captions:import-srt', async () => {
+    const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'SubRip subtitles', extensions: ['srt'] }] });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    const content = await fs.promises.readFile(result.filePaths[0], 'utf8');
+    if (content.length > 2 * 1024 * 1024) throw new Error('SRT file is larger than 2 MB.');
+    return { canceled: false, content, name: path.basename(result.filePaths[0]) };
+  });
+  ipcMain.handle('captions:export-srt', async (_, content) => {
+    if (typeof content !== 'string' || content.length > 2 * 1024 * 1024) throw new Error('Invalid SRT subtitle content.');
+    const result = await dialog.showSaveDialog(win, { defaultPath: 'Razer-Cut-Captions.srt', filters: [{ name: 'SubRip subtitles', extensions: ['srt'] }] });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    await fs.promises.writeFile(result.filePath, content, 'utf8');
+    return { canceled: false, filePath: result.filePath };
+  });
+  ipcMain.handle('project:autosave', async (_, payload) => {
+    if (!payload || payload.format !== 'RazerCutProject' || !Array.isArray(payload.tracks)) throw new Error('Invalid recovery project data.');
+    const recoveryPath = path.join(app.getPath('userData'), 'recovery.rcut');
+    await fs.promises.writeFile(recoveryPath, JSON.stringify({ ...payload, savedAt: new Date().toISOString() }), 'utf8');
+    return true;
+  });
+  ipcMain.handle('project:recover', async () => {
+    const recoveryPath = path.join(app.getPath('userData'), 'recovery.rcut');
+    try {
+      const raw = JSON.parse(await fs.promises.readFile(recoveryPath, 'utf8'));
+      if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks)) return { available: false };
+      return { available: true, project: restoreProjectMedia(raw), savedAt: raw.savedAt || null };
+    } catch { return { available: false }; }
   });
   ipcMain.handle('project:save', async (_, payload, currentPath) => {
     let filePath = currentPath;
@@ -92,13 +262,125 @@ app.whenReady().then(()=>{
     const filePath = result.filePaths[0];
     const raw = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
     if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks)) throw new Error('This file is not a valid Razer Cut project.');
-    const restore = item => {
-      const exists = item && item.path && fs.existsSync(item.path);
-      if (exists) mediaFiles.set(item.id, item.path);
-      return { ...item, missing: !exists, url: exists ? 'rcmedia://' + item.id + '/source' : '' };
-    };
-    const project = { ...raw, videos: (raw.videos || []).map(restore), images: (raw.images || []).map(restore), audioFiles: (raw.audioFiles || []).map(restore), tracks: raw.tracks.map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
+    const project = restoreProjectMedia(raw);
     return { canceled: false, filePath, name: path.basename(filePath), project };
+  });
+  ipcMain.handle('ai:get-access-token', async () => {
+    if (!safeStorage.isEncryptionAvailable()) return '';
+    const tokenPath = path.join(app.getPath('userData'), 'ai-access-token.bin');
+    try {
+      const encrypted = await fs.promises.readFile(tokenPath);
+      return safeStorage.decryptString(encrypted);
+    } catch { return ''; }
+  });
+  ipcMain.handle('ai:save-access-token', async (_, token) => {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure token storage is unavailable on this device.');
+    if (typeof token !== 'string' || token.length > 300) throw new Error('Invalid AI service access token.');
+    const tokenPath = path.join(app.getPath('userData'), 'ai-access-token.bin');
+    if (!token) { await fs.promises.rm(tokenPath, { force: true }); return true; }
+    await fs.promises.writeFile(tokenPath, safeStorage.encryptString(token), { mode: 0o600 });
+    return true;
+  });
+  ipcMain.handle('ai:run', async (_, endpoint, accessToken, request) => {
+    let target;
+    try { target = new URL(endpoint); } catch { throw new Error('Enter a valid HTTPS AI service URL first.'); }
+    if (target.protocol !== 'https:' || target.username || target.password) throw new Error('The AI service must use a secure HTTPS URL.');
+    if (typeof accessToken !== 'string' || accessToken.length < 20 || accessToken.length > 300) throw new Error('Enter the private Razer Cut access token supplied by the service administrator.');
+    if (!request || typeof request !== 'object' || !Array.isArray(request.referenceMediaIds) || !Array.isArray(request.media)) throw new Error('Invalid AI edit request.');
+    const ids = [...new Set(request.referenceMediaIds)].slice(0, 4);
+    const mediaMap = new Map(request.media.filter(item => ['video', 'image'].includes(item.kind)).map(item => [item.id, item]));
+    const selected = new Set(ids);
+    const visualMedia = request.media.filter(item => ['video', 'image'].includes(item.kind));
+    const mediaToInspect = request.task === 'rough_cut'
+      ? [...visualMedia.filter(item => selected.has(item.id)), ...visualMedia.filter(item => !selected.has(item.id))].slice(0, 12)
+      : visualMedia.filter(item => selected.has(item.id)).slice(0, 4);
+    for (const id of ids) {
+      const item = mediaMap.get(id);
+      if (item && !mediaToInspect.some(entry => entry.id === id) && mediaToInspect.length < 12) mediaToInspect.push(item);
+    }
+    const form = new FormData();
+    const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'razer-cut-ai-'));
+    const frameBuffers = [];
+    const visualSamples = [];
+    try {
+      for (const item of mediaToInspect) {
+        if (frameBuffers.length >= 16) break;
+        const file = mediaFiles.get(item.id);
+        if (!file || !fs.existsSync(file)) continue;
+        const stat = await fs.promises.stat(file);
+        if (stat.size > 500 * 1024 * 1024) continue;
+        const ext = path.extname(file).toLowerCase();
+        const imageExts = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
+        if (item.kind === 'image' || imageExts.includes(ext)) {
+          const tile = await require('sharp')(file, { animated: false }).rotate().resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+          frameBuffers.push(tile);
+          visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: null });
+        } else {
+          const duration = Math.max(1, Math.min(7200, Number(item.duration) || 30));
+          const timestamps = selected.has(item.id)
+            ? [...new Set([duration * 0.15, duration * 0.5, duration * 0.85])]
+            : [duration * 0.5];
+          for (let frame = 0; frame < timestamps.length && frameBuffers.length < 16; frame++) {
+            const output = path.join(tempDir, 'preview-' + frameBuffers.length + '.jpg');
+            try {
+              await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(timestamps[frame]), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', '-y', output]);
+            } catch { continue; }
+            if (!fs.existsSync(output)) continue;
+            const tile = await require('sharp')(output).resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+            frameBuffers.push(tile);
+            visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: Number(timestamps[frame].toFixed(2)) });
+          }
+        }
+      }
+      if (frameBuffers.length) {
+        const rows = Math.ceil(frameBuffers.length / 4);
+        const sheet = await require('sharp')({ create: { width: 1280, height: rows * 320, channels: 3, background: '#111722' } })
+          .composite(frameBuffers.map((input, index) => ({ input, left: (index % 4) * 320, top: Math.floor(index / 4) * 320 })))
+          .jpeg({ quality: 82 }).toBuffer();
+        if (sheet.length > 14 * 1024 * 1024) throw new Error('Visual reference contact sheet exceeds the 14 MB upload limit.');
+        form.append('referenceFiles', new Blob([sheet], { type: 'image/jpeg' }), 'project-reference-contact-sheet.jpg');
+      }
+      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples }));
+      let response;
+      try {
+        response = await fetch(target, { method: 'POST', headers: { authorization: 'Bearer ' + accessToken }, body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
+      } catch (error) {
+        throw new Error('Could not reach the AI service: ' + (error?.message || 'network error'));
+      }
+      if (!response.ok) {
+        let detail = '';
+        try { detail = (await response.json()).error || ''; } catch {}
+        throw new Error(detail || ('AI service returned HTTP ' + response.status + '.'));
+      }
+      let result;
+      try { result = await response.json(); } catch { throw new Error('AI service returned an unreadable response.'); }
+      if (!result || !Array.isArray(result.operations)) throw new Error('AI service response must include an operations array.');
+      return result;
+    } finally {
+      await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+  ipcMain.handle('ai:download-asset', async (_, asset) => {
+    if (!asset || typeof asset.downloadUrl !== 'string') throw new Error('AI asset has no download URL.');
+    let target;
+    try { target = new URL(asset.downloadUrl); } catch { throw new Error('AI asset URL is invalid.'); }
+    if (target.protocol !== 'https:' || target.username || target.password) throw new Error('AI assets must be delivered over HTTPS.');
+    const kind = asset.kind === 'video' ? 'video' : 'image';
+    const ext = path.extname(target.pathname).toLowerCase();
+    const allowed = kind === 'video' ? ['.mp4', '.mov', '.webm'] : ['.png', '.jpg', '.jpeg', '.webp'];
+    if (!allowed.includes(ext)) throw new Error('AI asset format is not supported.');
+    const response = await fetch(target, { signal: AbortSignal.timeout(60000), redirect: 'error' });
+    if (!response.ok) throw new Error('Could not download AI asset (' + response.status + ').');
+    const data = Buffer.from(await response.arrayBuffer());
+    if (!data.length || data.length > 60 * 1024 * 1024) throw new Error('AI asset must be smaller than 60 MB.');
+    const folder = path.join(app.getPath('videos'), 'Razer Cut', 'AI Assets');
+    await fs.promises.mkdir(folder, { recursive: true });
+    const safeName = String(asset.name || ('AI-asset' + ext)).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 100);
+    const filePath = path.join(folder, safeName.toLowerCase().endsWith(ext) ? safeName : safeName + ext);
+    await fs.promises.writeFile(filePath, data);
+    const id = require('node:crypto').randomUUID();
+    mediaFiles.set(id, filePath);
+    return { id, name: path.basename(filePath), path: filePath, url: 'rcmedia://' + id + '/source', kind, size: data.length, duration: Number(asset.duration) || (kind === 'image' ? 5 : 0), aiGenerated: true, license: String(asset.license || 'License details not supplied by AI service'), attribution: String(asset.attribution || 'Creator not listed'), licenseUrl: String(asset.licenseUrl || ''), sourceUrl: String(asset.sourceUrl || '') };
   });
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
