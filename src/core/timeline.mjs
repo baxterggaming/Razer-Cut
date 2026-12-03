@@ -78,3 +78,28 @@ export function formatSRT(clips = []) {
     return (index + 1) + '\n' + stamp(start) + ' --> ' + stamp(start + clipDuration(clip)) + '\n' + String(clip.text || clip.name || '').trim();
   }).join('\n\n') + (clips.length ? '\n' : '');
 }
+
+export function snapTimelineTime(position, clips = [], threshold = 0.25, ignoreClipId = null) {
+  const target = Math.max(0, Number(position) || 0);
+  const limit = Math.max(0, Number(threshold) || 0);
+  let best = target;
+  let distance = limit + Number.EPSILON;
+  for (const clip of clips) {
+    if (ignoreClipId && clip?.clipId === ignoreClipId) continue;
+    for (const edge of [timelineStart(clip), timelineEnd(clip)]) {
+      const delta = Math.abs(edge - target);
+      if (delta <= limit && delta < distance) { best = edge; distance = delta; }
+    }
+  }
+  return best;
+}
+export function hasTimelineOverlap(position, duration, clips = [], ignoreClipId = null) {
+  const start = Math.max(0, Number(position) || 0);
+  const length = Math.max(0, Number(duration) || 0);
+  if (!length) return false;
+  const end = start + length;
+  return clips.some(clip => {
+    if (ignoreClipId && clip?.clipId === ignoreClipId) return false;
+    return timelineStart(clip) < end - 0.001 && timelineEnd(clip) > start + 0.001;
+  });
+}
