@@ -1,38 +1,53 @@
-# Managed Razer Cut AI service setup
+# Free managed Razer Cut AI service
 
-The managed service is a Cloudflare Worker that calls the OpenAI Responses API. The OpenAI key stays in a Cloudflare Worker Secret; it is never shipped in the desktop app or committed to GitHub.
+Razer Cut uses Cloudflare Workers AI instead of a paid OpenAI API. The selected model is Meta Llama 3.2 11B Vision Instruct, hosted by Cloudflare. No OpenAI API key, paid AI subscription, or paid Cloudflare plan is required for the free daily allowance.
 
-## Before deployment
+## Important cost guarantee
 
-Because provider accounts, billing, and API keys can involve age and payment requirements, an adult account owner must create/manage the AI provider account and Cloudflare deployment credentials. Do not paste an API key into ChatGPT, GitHub source files, or the Razer Cut app.
+- Keep the Cloudflare account on the Workers Free plan.
+- Workers AI includes 10,000 Neurons per day at no charge. The daily allowance resets at 00:00 UTC.
+- When the free allowance is exhausted, AI requests should fail until the reset. Do not upgrade to a paid plan or add a paid billing method.
+- This is a limited free allowance, not unlimited AI. Availability and model capacity can vary.
+- The Worker itself also runs on Cloudflare's free Workers allowance.
 
-## Deploy (adult account owner)
+Cloudflare pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
 
-1. Create an OpenAI API project and set an appropriate spending limit. API usage is billed separately from ChatGPT subscriptions.
-2. In Cloudflare, create a Worker named `razer-cut-ai`.
-3. From the repository root, deploy the Worker with `npx wrangler deploy --config ai-service/wrangler.toml`.
-4. Add these Worker Secrets in Cloudflare Worker > Settings > Variables and Secrets (or run `npx wrangler secret put OPENAI_API_KEY --config ai-service/wrangler.toml` and `npx wrangler secret put RAZER_CUT_ACCESS_TOKEN --config ai-service/wrangler.toml`):
-   - `OPENAI_API_KEY`: the provider API key.
-   - `RAZER_CUT_ACCESS_TOKEN`: a long random private access token for this closed beta.
-5. Keep the Worker URL private. Do not publish the access token in the website or repository.
-6. Give the Worker URL and access token to the app owner through a secure password manager or have the adult enter them directly into the app. Never send the provider API key to the desktop client.
+## Account and age
 
-Cloudflare's secret-management instructions: https://developers.cloudflare.com/workers/configuration/secrets/
+An adult account owner should handle Cloudflare account setup, license acceptance, API tokens, and deployment. Do not share account passwords or API tokens in ChatGPT, GitHub, or the app's chat.
 
-## App configuration
+## Deploy
 
-In Razer Cut > AI Edit, enter the Worker URL and the private Razer Cut access token. Use the Worker root URL shown after deployment (the `workers.dev` URL). The app encrypts the private Razer Cut access token with the operating system's secure storage. It sends selected reference files and project metadata to that Worker. The Worker calls OpenAI and returns a validated edit plan.
+1. The adult account owner signs in to Cloudflare and keeps the account on the Workers Free plan.
+2. Install Node.js on the computer that will deploy the Worker.
+3. From the Razer Cut repository root, run:
+   `npx wrangler login`
+4. Create a long random app access token locally (do not send it to anyone), then set it as a Worker secret:
+   `npx wrangler secret put RAZER_CUT_ACCESS_TOKEN --config ai-service/wrangler.toml`
+5. Deploy:
+   `npx wrangler deploy --config ai-service/wrangler.toml`
+6. Copy the resulting `workers.dev` URL into Razer Cut > AI Edit > AI Service HTTPS Endpoint.
+7. Enter the same app access token into Razer Cut > AI Edit > Private Razer Cut Access Token. The app encrypts it using the operating system's secure storage.
 
-## Current scope and limits
+The Worker uses the Cloudflare AI binding configured in `ai-service/wrangler.toml`. There is no provider API key to create or store.
 
-- The desktop app samples selected reference videos into still frames with FFmpeg; images and sampled frames are sent to the Worker for visual analysis alongside project metadata. The model cannot infer motion or dialogue from still images.
-- Speech transcription is not included yet; AI must not invent captions or transcripts.
-- B-roll is returned as search suggestions, not automatically downloaded stock footage. Only properly licensed assets should be added in a later asset-search integration.
-- The current timeline engine supports clip placement, captions, moves, removals, and basic color values. Transitions, keyframes, full compositing, and overlay export are not yet supported.
-- This closed-beta worker uses a shared access token. Before public distribution, replace it with individual user authentication, per-user quotas, abuse protection, and a privacy/retention policy.
-- Do not upload private or sensitive footage unless the uploader has permission and understands it is sent to the configured AI provider.
+## One-time model license
 
-## References
+Before the first use of Meta Llama 3.2 11B Vision Instruct, Cloudflare requires the account owner to accept Meta's license and acceptable-use policy. Follow Cloudflare's official setup guide: https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/
 
-- OpenAI Structured Outputs: https://developers.openai.com/api/docs/guides/structured-outputs
-- Cloudflare Worker Secrets: https://developers.cloudflare.com/workers/configuration/secrets/
+## Current free-tier safeguards and limitations
+
+- The Worker calls the free-tier model once per AI request and sends at most one sampled still frame to keep usage more predictable.
+- The model may return malformed JSON; Razer Cut validates the edit plan and rejects unsupported or invalid operations.
+- Free daily quota exhaustion returns a clear error. The app does not switch to a paid provider or automatically upgrade.
+- Speech transcription is not included; AI must not invent captions or transcripts.
+- B-roll is returned as search suggestions, not automatically downloaded stock footage.
+- Transitions, keyframes, full compositing and overlay export are not yet supported by the current timeline engine.
+- Reference URLs are context only. Import a reference video locally for a sampled still frame to be sent.
+- Local project media previews are sent to Cloudflare for analysis when AI Edit runs. Only send media you have permission to upload.
+
+## Useful links
+
+- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Llama 3.2 Vision setup: https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/
+- Cloudflare Workers AI model: https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/
