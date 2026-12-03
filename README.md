@@ -23,6 +23,9 @@ Included capabilities:
 - Position, scale, and adjust opacity for V2 image/video overlays; exported overlays use the same transform settings.
 - Import and export SRT subtitle files, edit caption clips, and render captions into MP4 exports.
 - Adjust audio clip volume and fade-in/fade-out levels.
+- Apply per-clip video fade-in and fade-out transitions.
+- Export in widescreen 16:9, vertical 9:16, or square 1:1 formats, with center-cropping for vertical and square output.
+- Zoom the timeline view out to see longer edits.
 - Preview imported media and play sequential video clips.
 - Add and edit manual caption clips for the preview.
 - Adjust brightness, contrast, and saturation for video clips.
@@ -33,9 +36,9 @@ Included capabilities:
 
 ## Known limitations
 
-- V2 image/video overlays and manual caption clips are composited into exported MP4 files. Transitions, keyframes, and advanced audio mixing are still in development.
+- V2 image/video overlays and manual caption clips are composited into exported MP4 files. Cross-dissolve transitions, animated keyframes, multiple independent audio buses, and advanced audio mixing are still in development.
 - AI Edit is temporarily paused and shown as **Coming Soon** while the core editor is completed. AI research and service setup are being handled separately; no AI endpoint, account, or paid model is required to use the current editor.
-- MP4 export supports 720p or 1080p, 24/30/60 FPS, and Draft, Balanced, or High quality. Proxy generation, hardware-accelerated export, bitrate controls, and YouTube publishing are not implemented. MP4 export can be cancelled while rendering.
+- MP4 export supports 720p or 1080p, 16:9 / 9:16 / 1:1 aspect ratios, 24/30/60 FPS, and Draft, Balanced, or High quality. Proxy generation, hardware-accelerated export, bitrate controls, and YouTube publishing are not implemented. MP4 export can be cancelled while rendering.
 - Projects autosave locally after changes and attempt to restore the most recent recovery snapshot on the next launch. Use Save Project to create a portable `.rcut` file; autosave is a recovery safety net, not a replacement for manual project backups.
 - The macOS build is not signed or notarized, and the Windows installer is not code-signed. The operating system may show security warnings.
 
