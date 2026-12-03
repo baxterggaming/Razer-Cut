@@ -89,5 +89,12 @@ export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => cryp
       if (!found) throw new Error('The AI plan references a clip that is no longer on the timeline.');
     }
   }
+  const primaryVideo = [...(next[TRACK_INDEX.video]?.clips || [])].sort((a, b) => Number(a.timelineStart ?? a.at ?? 0) - Number(b.timelineStart ?? b.at ?? 0));
+  for (let index = 1; index < primaryVideo.length; index++) {
+    const previous = primaryVideo[index - 1];
+    const previousEnd = Number(previous.timelineStart ?? previous.at ?? 0) + Number(previous.duration || Math.max(0, Number(previous.end) - Number(previous.start || 0)));
+    const currentStart = Number(primaryVideo[index].timelineStart ?? primaryVideo[index].at ?? 0);
+    if (currentStart < previousEnd - 0.001) throw new Error('The AI plan overlaps primary video clips. Place B-roll on the overlay track instead.');
+  }
   return next;
 }
