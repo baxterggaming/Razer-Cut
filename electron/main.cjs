@@ -65,7 +65,10 @@ app.whenReady().then(()=>{
     if (!Array.isArray(clips) || !clips.length) throw new Error('Add video clips to the timeline before exporting.');
     exportCancelRequested = false;
     const runExportFfmpeg = args => { if (exportCancelRequested) return Promise.reject(new Error('Export cancelled.')); return runFfmpeg(args, child => { activeExportChild = child; }); };
-    const outputHeight = exportOptions.resolution === '720p' ? 720 : 1080;\n    const aspectRatio = ['9:16', '1:1'].includes(exportOptions.aspectRatio) ? exportOptions.aspectRatio : '16:9';\n    const dimensions = aspectRatio === '9:16' ? { width: Math.round(outputHeight * 9 / 16 / 2) * 2, height: outputHeight } : aspectRatio === '1:1' ? { width: outputHeight, height: outputHeight } : { width: Math.round(outputHeight * 16 / 9 / 2) * 2, height: outputHeight };\n    const frameFit = aspectRatio === '16:9' ? 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2' : 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=increase,crop=' + dimensions.width + ':' + dimensions.height;
+    const outputHeight = exportOptions.resolution === '720p' ? 720 : 1080;
+    const aspectRatio = ['9:16', '1:1'].includes(exportOptions.aspectRatio) ? exportOptions.aspectRatio : '16:9';
+    const dimensions = aspectRatio === '9:16' ? { width: Math.round(outputHeight * 9 / 16 / 2) * 2, height: outputHeight } : aspectRatio === '1:1' ? { width: outputHeight, height: outputHeight } : { width: Math.round(outputHeight * 16 / 9 / 2) * 2, height: outputHeight };
+    const frameFit = aspectRatio === '16:9' ? 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2' : 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=increase,crop=' + dimensions.width + ':' + dimensions.height;
     const crf = exportOptions.quality === 'draft' ? 26 : exportOptions.quality === 'high' ? 17 : 20;
     const frameRate = ['24','30','60'].includes(String(exportOptions.frameRate)) ? Number(exportOptions.frameRate) : 30;
     const selected = clips.map(clip => {
