@@ -76,6 +76,7 @@ export default {
       let binary = "";
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const dataUrl = "data:" + file.type + ";base64," + btoa(binary);
+      imageInputs.push({ type: "input_text", text: "Visual sample filename: " + String(file.name || "project media").slice(0, 180) });
       imageInputs.push({ type: "input_image", image_url: dataUrl, detail: "low" });
     }
     const safeProject = {
