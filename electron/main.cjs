@@ -20,7 +20,7 @@ function detectAudio(file) {
     let output = '';
     child.stderr.on('data', chunk => { output += chunk.toString(); if (output.length > 24000) output = output.slice(-24000); });
     child.on('error', () => resolve(false));
-    child.on('close', () => resolve(/\\bAudio:/i.test(output)));
+    child.on('close', () => resolve(/\bAudio:/i.test(output)));
   });
 }
 function runFfmpeg(args) {

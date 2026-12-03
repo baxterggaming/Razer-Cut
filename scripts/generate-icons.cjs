@@ -9,7 +9,7 @@ if (!fs.existsSync(input)) {
 const png = fs.readFileSync(input);
 const ico = png2icons.createICO(png, png2icons.BICUBIC, 0);
 const icns = png2icons.createICNS(png, png2icons.BICUBIC, 0);
-if (!ico || !icns) throw new Error('Icon conversion failed. Use a square PNG of at least 1024x1024.');
+if (!ico || !icns) throw new Error('Icon conversion failed. Use a square PNG of at least 128x128.');
 fs.writeFileSync(path.join(__dirname, '..', 'build', 'icon.ico'), ico);
 fs.writeFileSync(path.join(__dirname, '..', 'build', 'icon.icns'), icns);
 console.log('Generated build/icon.ico and build/icon.icns');

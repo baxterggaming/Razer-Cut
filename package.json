@@ -1,6 +1,6 @@
 {
   "name": "razer-cut",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "A professional AI-assisted video editor built by BluFPS.",
   "author": "BluFPS",
@@ -65,7 +65,8 @@
           ]
         }
       ],
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -89,7 +90,8 @@
           ]
         }
       ],
-      "category": "public.app-category.video"
+      "category": "public.app-category.video",
+      "icon": "build/icon.icns"
     },
     "publish": [
       {
