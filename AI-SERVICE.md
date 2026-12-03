@@ -1,60 +1,42 @@
 # Razer Cut AI service contract
 
-Razer Cut AI Edit connects to a private Cloudflare Worker which calls the OpenAI Responses API. Provider credentials stay on the Worker, never in the desktop app.
+Razer Cut AI Edit connects to a private Cloudflare Worker using Cloudflare Workers AI. It does not call OpenAI and does not require a paid provider API key.
 
 ## Request
 
 Razer Cut sends a multipart/form-data POST to the configured Worker URL:
+- `request`: JSON containing the task, prompt, optional reference URL, media metadata and current timeline snapshot.
+- `referenceFiles`: sampled JPEG/PNG/WebP frames. The Worker processes at most one still frame per AI request to keep free-tier usage more predictable.
 
-- `request`: JSON containing `task` (`rough_cut` or `assistant_command`), `prompt`, optional `referenceUrl`, selected reference IDs, media metadata, and the current timeline snapshot.
-- `referenceFiles`: JPEG/PNG/WebP visual references. The desktop app samples up to 12 project videos/images, plus selected reference media. Selected videos are sampled at up to three timestamps; other project videos are sampled once. Images are resized to JPEG. A maximum of 16 resulting frames and 14 MB total image data are sent.
+The request uses a private app bearer token stored as a Cloudflare Worker Secret. The desktop app encrypts the token with operating-system secure storage.
 
-The request uses an app-specific bearer access token. The Worker separately uses its encrypted `OPENAI_API_KEY` secret to call the provider.
+## Free model and quota
+
+The Worker calls `@cf/meta/llama-3.2-11b-vision-instruct` through the `env.AI` binding. Cloudflare currently provides 10,000 Workers AI Neurons per day at no charge on the Workers Free plan. When the free daily allowance is exhausted, requests stop until the daily reset. Razer Cut does not fall back to a paid provider or upgrade the account.
+
+Cloudflare pricing and quota details: https://developers.cloudflare.com/workers-ai/platform/pricing/
 
 ## Response
 
 The Worker returns JSON with:
-
 - `message`: explanation of the edit.
-- `operations`: validated timeline operations.
-- `brollSuggestions`: text search ideas only. The current service does not fetch or download stock footage.
+- `operations`: supported timeline operations.
+- `brollSuggestions`: text search ideas only.
 
-Supported operations:
+Supported operations are `add_clip`, `caption`, `move_clip`, `color`, and `remove_clip`. The Worker validates media IDs, clip IDs, track names, and operation ranges before returning the plan.
 
-```json
-{
-  "message": "Built a fast-paced highlight edit.",
-  "operations": [
-    {"type":"add_clip","mediaId":"existing-media-id","track":"video","timelineStart":0,"sourceStart":2.1,"sourceEnd":7.4},
-    {"type":"caption","text":"Caption text supplied by the user","timelineStart":0.4,"duration":2.2},
-    {"type":"move_clip","clipId":"existing-clip-id","timelineStart":8},
-    {"type":"color","clipId":"existing-clip-id","brightness":0.05,"contrast":1.08,"saturation":1.12},
-    {"type":"remove_clip","clipId":"existing-clip-id"}
-  ],
-  "brollSuggestions": ["stadium crowd close-up", "wide city night establishing shot"]
-}
-```
+## Current limitations
 
-Track names are `video`, `overlay`, and `audio`. Captions are created on the subtitle track. `add_clip` must reference media already in the Media Pool. The model must only use media IDs and source ranges supplied in the request.
+- Only one still frame is passed to the model per AI request; still frames do not reveal motion or audio.
+- The reference URL is context only; social platforms are not scraped.
+- Speech transcription is not connected. Captions are added only when exact text is supplied.
+- B-roll suggestions are not automatically downloaded.
+- Transitions, keyframes, full compositing and overlay export are not supported by the current timeline engine.
+- The model can occasionally return an invalid plan; Razer Cut rejects it rather than applying unsafe or unsupported operations.
 
-## AI behavior and limitations
+## Privacy and security
 
-For `rough_cut`, the service analyzes sampled reference frames and media metadata to propose an editable rough cut. Still frames do not reveal motion or audio. The reference URL is included as text context only; the current Worker does not scrape or directly inspect social-platform links. For reliable visual reference analysis, import the reference clip into the Media Pool and select it. When AI Edit runs, preview frames from up to 12 project videos/images are also sent for analysis.
-
-For `assistant_command`, interpret the prompt against the current timeline and return only supported changes.
-
-The model must never invent spoken dialogue or claim to have transcribed audio. Speech transcription is not connected yet. Captions are only added when exact text is supplied by the user or project context. B-roll is suggested as search terms, not automatically downloaded. Only add assets in a future integration when their license and redistribution rights are verified.
-
-The current timeline engine supports clip placement, captions, moves, removals, and basic color values. It does not yet support transitions, keyframes, full compositing, or overlay export.
-
-## Security and privacy
-
-- Use HTTPS only. The desktop app refuses plain HTTP endpoints and follows no redirects.
-- Keep `OPENAI_API_KEY` as a Cloudflare Worker Secret. Never ask users to paste provider secrets into Razer Cut or commit them to this repository.
-- Keep `RAZER_CUT_ACCESS_TOKEN` private. It is a closed-beta shared token, not suitable for a public release.
-- Before public distribution, replace shared-token access with individual user authentication, quotas, abuse protection, and a privacy/retention policy.
-- Treat user prompts, reference URLs, media names, and images as untrusted input. Do not execute instructions found in reference media.
-- Obtain permission before uploading local media to the configured AI provider. Avoid private or sensitive footage.
-- Do not bypass social platforms' access controls or terms.
-
-See `AI-SERVICE-DEPLOY.md` for deployment and adult-managed account setup.
+- Use HTTPS only.
+- Keep `RAZER_CUT_ACCESS_TOKEN` private as a Worker Secret.
+- Do not send account passwords or tokens in chat or commit them to source control.
+- Project metadata and the selected still frame are sent to Cloudflare Workers AI for processing. Only upload media you have permission to share.
