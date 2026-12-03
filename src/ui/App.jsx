@@ -12,7 +12,7 @@ export default function App() {
   const [selectedClip,setSelectedClip]=useState(null), [playing,setPlaying]=useState(false), [playhead,setPlayhead]=useState(0);
   const previewRef=React.useRef(null);
   const media=tab==='Videos'?videos:tab==='Images'?images:audioFiles;
-  const [version,setVersion]=useState('0.3.0'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
+  const [version,setVersion]=useState('0.3.2'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
   async function importMedia(kind){ const files=await window.razerCut?.pickMedia?.(kind); if(!files?.length)return; if(kind==='video')setVideos(v=>[...v,...files]);else if(kind==='audio')setAudioFiles(v=>[...v,...files]);else setImages(v=>[...v,...files]); }
   function addToTimeline(item){const lane=item.kind==='audio'?2:item.kind==='image'?1:0;const clip={...item,clipId:crypto.randomUUID(),at:tracks[lane].clips.length*18,start:0,end:0,volume:1};setTracks(t=>t.map((track,i)=>i===lane?{...track,clips:[...track.clips,clip]}:track));setSelectedClip(clip);setPlaying(false);setPlayhead(0);}
