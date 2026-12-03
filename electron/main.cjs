@@ -186,6 +186,28 @@ app.whenReady().then(()=>{
       await fs.promises.rm(tempDir, { recursive: true, force: true });
     }
   });
+  const restoreProjectMedia = project => {
+    const restore = item => {
+      const exists = item && item.path && fs.existsSync(item.path);
+      if (exists) mediaFiles.set(item.id, item.path);
+      return { ...item, missing: !exists, url: exists ? 'rcmedia://' + item.id + '/source' : '' };
+    };
+    return { ...project, videos: (project.videos || []).map(restore), images: (project.images || []).map(restore), audioFiles: (project.audioFiles || []).map(restore), tracks: (project.tracks || []).map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
+  };
+  ipcMain.handle('project:autosave', async (_, payload) => {
+    if (!payload || payload.format !== 'RazerCutProject' || !Array.isArray(payload.tracks)) throw new Error('Invalid recovery project data.');
+    const recoveryPath = path.join(app.getPath('userData'), 'recovery.rcut');
+    await fs.promises.writeFile(recoveryPath, JSON.stringify({ ...payload, savedAt: new Date().toISOString() }), 'utf8');
+    return true;
+  });
+  ipcMain.handle('project:recover', async () => {
+    const recoveryPath = path.join(app.getPath('userData'), 'recovery.rcut');
+    try {
+      const raw = JSON.parse(await fs.promises.readFile(recoveryPath, 'utf8'));
+      if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks)) return { available: false };
+      return { available: true, project: restoreProjectMedia(raw), savedAt: raw.savedAt || null };
+    } catch { return { available: false }; }
+  });
   ipcMain.handle('project:save', async (_, payload, currentPath) => {
     let filePath = currentPath;
     if (!filePath) {
@@ -202,12 +224,7 @@ app.whenReady().then(()=>{
     const filePath = result.filePaths[0];
     const raw = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
     if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks)) throw new Error('This file is not a valid Razer Cut project.');
-    const restore = item => {
-      const exists = item && item.path && fs.existsSync(item.path);
-      if (exists) mediaFiles.set(item.id, item.path);
-      return { ...item, missing: !exists, url: exists ? 'rcmedia://' + item.id + '/source' : '' };
-    };
-    const project = { ...raw, videos: (raw.videos || []).map(restore), images: (raw.images || []).map(restore), audioFiles: (raw.audioFiles || []).map(restore), tracks: raw.tracks.map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
+    const project = restoreProjectMedia(raw);
     return { canceled: false, filePath, name: path.basename(filePath), project };
   });
   ipcMain.handle('ai:get-access-token', async () => {
