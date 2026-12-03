@@ -1,8 +1,8 @@
 {
   "name": "razer-cut",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "private": true,
-  "description": "A professional AI-assisted video editor built by BluFPS.",
+  "description": "A desktop video editor built by BluFPS.",
   "author": "BluFPS",
   "main": "electron/main.cjs",
   "scripts": {
@@ -40,70 +40,23 @@
     "productName": "Razer Cut",
     "copyright": "Copyright © BluFPS",
     "asar": true,
-    "directories": {
-      "buildResources": "build",
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "package.json",
-      "licenses/**/*",
-      "THIRD_PARTY_NOTICES.md"
-    ],
-    "extraResources": [
-      {
-        "from": "resources",
-        "to": "resources",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
+    "directories": {"buildResources": "build", "output": "release"},
+    "files": ["dist/**/*", "electron/**/*", "package.json", "licenses/**/*", "THIRD_PARTY_NOTICES.md"],
+    "extraResources": [{"from": "resources", "to": "resources", "filter": ["**/*"]}],
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
+      "target": [{"target": "nsis", "arch": ["x64"]}],
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "icon": "build/icon.ico"
     },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
-    },
+    "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true},
     "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "universal"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "universal"
-          ]
-        }
-      ],
+      "target": [{"target": "dmg", "arch": ["universal"]}, {"target": "zip", "arch": ["universal"]}],
       "category": "public.app-category.video",
       "icon": "build/icon.icns",
       "artifactName": "${productName}-${version}-mac-universal.${ext}",
       "x64ArchFiles": "Contents/Resources/resources/ffmpeg/**/ffmpeg"
     },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "baxterggaming",
-        "repo": "Razer-Cut"
-      }
-    ],
+    "publish": [{"provider": "github", "owner": "baxterggaming", "repo": "Razer-Cut"}],
     "asarUnpack": []
   }
 }
