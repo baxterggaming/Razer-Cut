@@ -30,10 +30,8 @@ Included capabilities:
 
 ## Known limitations
 
-- Video and image overlays are not composited into the final export yet.
-- Manual caption overlays are preview-only and are not burned into exported MP4 files.
-- Advanced multi-track compositing, transitions, keyframes, waveforms, and advanced audio mixing are not complete.
-- AI Edit now has a secure service integration, reference upload, validated timeline-plan engine, AI asset import, and Undo/Redo/Replace controls. A live AI service endpoint is not included or configured, so AI generation remains unavailable until a trusted backend implementing `AI-SERVICE.md` is connected.
+- V2 image/video overlays and manual caption clips are composited into exported MP4 files. Overlay transform/opacity controls, transitions, keyframes, and advanced audio mixing are still in development.
+- AI Edit has a secure service integration, reference upload, validated timeline-plan engine, licensed Wikimedia Commons B-roll lookup, AI asset import, and Undo/Redo/Replace controls. A live AI service endpoint is not included or configured, so AI generation remains unavailable until the Cloudflare Worker in `AI-SERVICE-DEPLOY.md` is deployed and connected.
 - Proxy generation, hardware-accelerated export controls, and YouTube publishing are not implemented.
 - Projects do not yet have automatic save/recovery.
 - The macOS build is not signed or notarized, and the Windows installer is not code-signed. The operating system may show security warnings.
