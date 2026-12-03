@@ -16,7 +16,7 @@ export default function App() {
   const media=tab==='Videos'?videos:tab==='Images'?images:audioFiles;
   const timelineScale=Math.max(60,sequenceDuration(tracks));
   const activeCaption=tracks[3]?.clips?.find(c=>playhead>=timelineStart(c)&&playhead<timelineEnd(c));
-  const [version,setVersion]=useState('0.3.5'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
+  const [version,setVersion]=useState('0.4.0'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
   function saveCaption(){
     const text=captionText.trim();
