@@ -33,7 +33,7 @@ Included capabilities:
 - V2 image/video overlays and manual caption clips are composited into exported MP4 files. Overlay transform/opacity controls, transitions, keyframes, and advanced audio mixing are still in development.
 - AI Edit has a secure service integration, reference upload, validated timeline-plan engine, licensed Wikimedia Commons B-roll lookup, AI asset import, and Undo/Redo/Replace controls. A live AI service endpoint is not included or configured, so AI generation remains unavailable until the Cloudflare Worker in `AI-SERVICE-DEPLOY.md` is deployed and connected.
 - Proxy generation, hardware-accelerated export controls, and YouTube publishing are not implemented.
-- Projects do not yet have automatic save/recovery.
+- Projects autosave locally after changes and attempt to restore the most recent recovery snapshot on the next launch. Use Save Project to create a portable `.rcut` file; autosave is a recovery safety net, not a replacement for manual project backups.
 - The macOS build is not signed or notarized, and the Windows installer is not code-signed. The operating system may show security warnings.
 
 Only download installers from this official repository.
