@@ -6,7 +6,7 @@ Razer Cut is a local-first desktop video editor for Windows and macOS.
 
 ## Current release
 
-The current published build remains **v0.3.5** until the v0.4.0 release has passed its Windows and macOS build checks.
+The current published build is **v0.4.2** (early access). Windows x64 and universal macOS installers are published on GitHub Releases.
 
 - **Windows 10/11 (64-bit):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
 - **macOS Universal (Intel + Apple Silicon):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
@@ -32,7 +32,7 @@ Included capabilities:
 - Save and reopen `.rcut` project files.
 - Relink source media when project files are moved to another computer or folder.
 - Export MP4 using bundled FFmpeg with 720p/1080p, 24/30/60 FPS, Draft/Balanced/High quality, and in-progress export cancellation.
-- Check for app updates from GitHub Releases.
+- Check for app updates from GitHub Releases, automatically download available updates, show download progress, and offer restart-to-install.
 
 ## Known limitations
 
@@ -68,7 +68,7 @@ npm run build:mac:universal
 
 ## Auto-updates
 
-Packaged builds check GitHub Releases for updates. After a version-matched release candidate is merged into `main`, the workflow builds both installers and automatically creates a prerelease tag matching `package.json` (for example, `v0.4.0`) once both platform builds pass. Pushing a matching version tag manually is also supported.
+Packaged builds check GitHub Releases at startup and can check on demand. Available updates download automatically; the app reports checking, up-to-date, download progress, ready-to-install, and error states. Restart to install a downloaded update. The v0.4.2 release includes the Windows `latest.yml` and macOS `latest-mac.yml` metadata files required by electron-updater. This confirms the release feed is published, but an end-to-end install test still requires running an older packaged build and allowing it to download and install v0.4.2. After a version-matched release candidate is merged into `main`, the workflow builds both installers and automatically creates a prerelease tag matching `package.json` (for example, `v0.4.0`) once both platform builds pass. Pushing a matching version tag manually is also supported.
 
 ## Third-party media engine
 
