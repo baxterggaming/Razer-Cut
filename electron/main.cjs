@@ -113,8 +113,12 @@ app.whenReady().then(()=>{
           }
           if (line) lines.push(line);
           const shown = lines.slice(0, 3);
-          const textSvg = shown.map((value, index) => '<text x="960" y="' + (930 + index * 62 - (shown.length - 1) * 31) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="54" font-weight="700" fill="#ffffff" stroke="#10131b" stroke-width="7" paint-order="stroke">' + escapeXml(value) + '</text>').join('');
-          const svg = '<svg width="1920" height="1080" xmlns="http://www.w3.org/2000/svg"><rect x="180" y="' + (870 - (shown.length - 1) * 34) + '" width="1560" height="' + (112 + (shown.length - 1) * 68) + '" rx="24" fill="#080b12" fill-opacity=".48"/>' + textSvg + '</svg>';
+          const fontSize = Math.max(24, Math.min(96, Number(item.fontSize) || 54));
+          const color = /^#[0-9a-fA-F]{6}$/.test(item.color || '') ? item.color : '#ffffff';
+          const backgroundColor = /^#[0-9a-fA-F]{6}$/.test(item.backgroundColor || '') ? item.backgroundColor : '#080b12';
+          const backgroundOpacity = Math.max(0, Math.min(1, Number(item.backgroundOpacity ?? 0.48)));
+          const textSvg = shown.map((value, index) => '<text x="960" y="' + (930 + index * (fontSize * 1.15) - (shown.length - 1) * fontSize * 0.575) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="' + fontSize + '" font-weight="700" fill="' + color + '" stroke="#10131b" stroke-width="7" paint-order="stroke">' + escapeXml(value) + '</text>').join('');
+          const svg = '<svg width="1920" height="1080" xmlns="http://www.w3.org/2000/svg"><rect x="180" y="' + (870 - (shown.length - 1) * 34) + '" width="1560" height="' + (112 + (shown.length - 1) * 68) + '" rx="24" fill="' + backgroundColor + '" fill-opacity="' + backgroundOpacity + '"/>' + textSvg + '</svg>';
           const png = path.join(tempDir, 'caption-' + overlays.length + '.png');
           await require('sharp')(Buffer.from(svg)).png().toFile(png);
           overlays.push({ file: png, kind: 'image', timelineStart: Math.max(0, Number(item.timelineStart) || 0), duration, generated: true });

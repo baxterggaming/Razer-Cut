@@ -35,7 +35,7 @@ export function findVideoAtTime(tracks = [], time = 0) {
 export function buildExportPlan(tracks = []) {
   const video = sortClips(tracks[0]?.clips || []).filter(clip => clip?.kind === 'video').map(clip => ({
     id: clip.id, sourceIn: Math.max(0, Number(clip.sourceIn ?? clip.start) || 0),
-    sourceOut: Number(clip.sourceOut ?? clip.end) || 0, timelineStart: timelineStart(clip), duration: clipDuration(clip)
+    sourceOut: Number(clip.sourceOut ?? clip.end) || 0, timelineStart: timelineStart(clip), duration: clipDuration(clip), speed: Math.max(0.5, Math.min(2, Number(clip.speed) || 1)), rotation: [0, 90, 180, 270].includes(Number(clip.rotation)) ? Number(clip.rotation) : 0
   }));
   const audio = (tracks[2]?.clips || []).filter(clip => clip?.kind === 'audio').map(clip => ({
     id: clip.id, volume: Math.max(0, Math.min(2, Number(clip.volume ?? 1))),

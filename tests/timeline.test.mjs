@@ -87,3 +87,10 @@ test('split and trim preserve source-time mapping for speed-adjusted clips', asy
   assert.equal(trimmed.start, 8);
   assert.equal(trimmed.duration, 3);
 });
+
+
+test('export plan retains playback speed and rotation settings', () => {
+  const plan = buildExportPlan([{ clips: [{ id: 'v', kind: 'video', start: 0, end: 12, timelineStart: 0, duration: 6, speed: 2, rotation: 90 }] }]);
+  assert.equal(plan.video[0].speed, 2);
+  assert.equal(plan.video[0].rotation, 90);
+});
