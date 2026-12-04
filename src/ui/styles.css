@@ -62,3 +62,23 @@
 
 
 .clip-flips{display:flex;gap:6px;align-items:center}.clip-flips button{padding:7px 9px;border:1px solid #354355;border-radius:6px;color:#b8c5d7;font-size:9px;background:#151f2c}.clip-flips button.active{border-color:#49c3ed;background:#16364a;color:#e7f8ff}
+
+/* A dedicated inspector dock gives editing controls a familiar NLE layout. */
+.center-panel{position:relative;min-width:0}
+.center-panel>.preview{margin-right:274px}
+.inspector-panel{position:absolute;z-index:5;right:14px;top:62px;bottom:290px;width:246px;min-height:180px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:13px 12px;background:#101722;border:1px solid #2b394b;border-radius:9px;box-shadow:0 12px 32px #0005;scrollbar-color:#3a4b5e #111722}
+.inspector-heading{padding:0 0 10px;border-bottom:1px solid #293647}
+.inspector-heading b,.inspector-heading small{display:block}
+.inspector-heading b{font-size:14px;margin-top:4px}
+.inspector-heading small{font-size:9px;color:#8796aa;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inspector-panel .color-panel{position:static;display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%;padding:2px 0;background:transparent;border:0}
+.inspector-panel .color-panel>div{min-width:0}
+.inspector-panel .color-panel label{display:grid;grid-template-columns:70px minmax(45px,1fr) 38px;gap:6px;width:100%;white-space:normal}
+.inspector-panel .color-panel input{width:100%;min-width:0}
+.inspector-panel .color-panel label span{text-align:right}
+.inspector-panel .color-panel button,.inspector-panel .clip-flips button{width:100%;justify-content:center;padding:8px 9px;background:#172331;border:1px solid #34485a;border-radius:6px;color:#c3d3e2;font-size:10px}
+.inspector-panel .clip-flips{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.inspector-empty{padding:14px 11px;border:1px dashed #34475a;border-radius:7px;color:#91a2b6;font-size:10px;line-height:1.6}
+.inspector-panel .export-panel select{max-width:100%;min-width:0;background:#171d28;border:1px solid #303b4c;border-radius:5px;color:#dce5f2;padding:6px;font-size:10px}
+@media(max-width:1220px){.inspector-panel{width:214px;right:10px}.center-panel>.preview{margin-right:238px}.inspector-panel .color-panel label{grid-template-columns:62px minmax(35px,1fr) 34px}}
+@media(max-height:760px){.inspector-panel{bottom:270px}.timeline{height:220px}}

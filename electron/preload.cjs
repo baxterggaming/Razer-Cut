@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('razerCut', {
   onExportProgress: callback => { const listener=(_,progress)=>callback(progress);ipcRenderer.on('export:progress',listener);return ()=>ipcRenderer.removeListener('export:progress',listener); },
   getVersion: () => ipcRenderer.invoke('app:version'),
   openYouTubeStudio: () => ipcRenderer.invoke('app:open-youtube-studio'),
+  reportBug: diagnostics => ipcRenderer.invoke('app:report-bug', diagnostics),
   showExportedFile: filePath => ipcRenderer.invoke('app:show-exported-file', filePath),
   checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
   installUpdate: () => ipcRenderer.invoke('app:quit-and-install'),
