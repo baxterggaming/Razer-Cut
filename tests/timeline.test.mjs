@@ -74,3 +74,16 @@ test('ripple delete closes the gap across all tracks without moving earlier clip
   assert.equal(result.playhead, 4); assert.deepEqual(result.tracks[0].clips.map(c => c.clipId), ['a']);
   assert.equal(result.tracks[1].clips[0].timelineStart, 5);
 });
+
+
+test('split and trim preserve source-time mapping for speed-adjusted clips', async () => {
+  const { splitClipAtTime, trimClipAtTime } = await import('../src/core/timeline.mjs');
+  const clip = { clipId: 'fast', kind: 'video', start: 4, end: 14, timelineStart: 2, duration: 5, speed: 2 };
+  const [left, right] = splitClipAtTime(clip, 4, () => 'part');
+  assert.equal(left.end, 8);
+  assert.equal(right.start, 8);
+  assert.equal(right.duration, 3);
+  const trimmed = trimClipAtTime(clip, 4, 'start');
+  assert.equal(trimmed.start, 8);
+  assert.equal(trimmed.duration, 3);
+});

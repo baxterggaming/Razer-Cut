@@ -113,7 +113,8 @@ export function splitClipAtTime(clip, position, makeId = () => globalThis.crypto
   if (!Number.isFinite(offset) || offset <= 0.05 || offset >= duration - 0.05) return null;
   const sourceStart = Math.max(0, Number(clip.start) || 0);
   const timedSource = ['video', 'audio'].includes(clip.kind);
-  const sourceCut = sourceStart + offset;
+  const playbackSpeed = Math.max(0.5, Math.min(2, Number(clip.speed) || 1));
+  const sourceCut = sourceStart + offset * playbackSpeed;
   const left = { ...clip, clipId: makeId(), duration: offset, ...(timedSource ? { end: sourceCut } : {}) };
   const right = { ...clip, clipId: makeId(), timelineStart: Number(position), at: Number(position), duration: duration - offset, ...(timedSource ? { start: sourceCut } : {}) };
   return [left, right];
@@ -129,8 +130,9 @@ export function trimClipAtTime(clip, position, edge) {
   const offset = point - start;
   const timedSource = ['video', 'audio'].includes(clip.kind);
   const sourceStart = Math.max(0, Number(clip.start) || 0);
-  if (edge === 'start') return { ...clip, timelineStart: point, at: point, duration: duration - offset, ...(timedSource ? { start: sourceStart + offset } : {}) };
-  if (edge === 'end') return { ...clip, duration: offset, ...(timedSource ? { end: sourceStart + offset } : {}) };
+  const playbackSpeed = Math.max(0.5, Math.min(2, Number(clip.speed) || 1));
+  if (edge === 'start') return { ...clip, timelineStart: point, at: point, duration: duration - offset, ...(timedSource ? { start: sourceStart + offset * playbackSpeed } : {}) };
+  if (edge === 'end') return { ...clip, duration: offset, ...(timedSource ? { end: sourceStart + offset * playbackSpeed } : {}) };
   return null;
 }
 
