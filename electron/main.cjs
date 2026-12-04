@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { MAX_PROJECT_BYTES, validateProjectData } = require('./project.cjs');
 function getFfmpegPath() {
   const binary = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
   const bundled = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'resources'), 'ffmpeg', process.platform + '-' + process.arch, binary);
@@ -233,7 +234,7 @@ app.whenReady().then(()=>{
     return { canceled: false, filePath: result.filePath };
   });
   ipcMain.handle('project:autosave', async (_, payload) => {
-    if (!payload || payload.format !== 'RazerCutProject' || !Array.isArray(payload.tracks)) throw new Error('Invalid recovery project data.');
+    validateProjectData(payload);
     const recoveryPath = path.join(app.getPath('userData'), 'recovery.rcut');
     await fs.promises.writeFile(recoveryPath, JSON.stringify({ ...payload, savedAt: new Date().toISOString() }), 'utf8');
     return true;
@@ -242,11 +243,12 @@ app.whenReady().then(()=>{
     const recoveryPath = path.join(app.getPath('userData'), 'recovery.rcut');
     try {
       const raw = JSON.parse(await fs.promises.readFile(recoveryPath, 'utf8'));
-      if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks)) return { available: false };
+      try { validateProjectData(raw); } catch { return { available: false }; }
       return { available: true, project: restoreProjectMedia(raw), savedAt: raw.savedAt || null };
     } catch { return { available: false }; }
   });
   ipcMain.handle('project:save', async (_, payload, currentPath) => {
+    validateProjectData(payload);
     let filePath = currentPath;
     if (!filePath) {
       const result = await dialog.showSaveDialog(win, { title: 'Save Razer Cut project', defaultPath: path.join(app.getPath('videos'), 'Untitled-Project.rcut'), filters: [{ name: 'Razer Cut Project', extensions: ['rcut'] }] });
@@ -259,11 +261,9 @@ app.whenReady().then(()=>{
   const loadProjectFile = async filePath => {
     const resolved = path.resolve(filePath);
     const stat = await fs.promises.stat(resolved);
-    if (!stat.isFile() || stat.size > 250 * 1024 * 1024) throw new Error('Project file is missing, invalid, or larger than 250 MB.');
+    if (!stat.isFile() || stat.size > MAX_PROJECT_BYTES) throw new Error('Project file is missing, invalid, or larger than 250 MB.');
     const raw = JSON.parse(await fs.promises.readFile(resolved, 'utf8'));
-    if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks) || raw.tracks.length > 32 || raw.tracks.some(track => !track || !Array.isArray(track.clips))) throw new Error('This file is not a valid Razer Cut project.');
-    const clipCount = raw.tracks.reduce((total, track) => total + track.clips.length, 0);
-    if (clipCount > 100000) throw new Error('This project contains too many timeline clips to open safely.');
+    validateProjectData(raw);
     const project = restoreProjectMedia(raw);
     return { canceled: false, filePath: resolved, name: path.basename(resolved), project };
   };
@@ -395,6 +395,13 @@ app.whenReady().then(()=>{
   });
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:open-youtube-studio',()=>shell.openExternal('https://studio.youtube.com/'));
+  ipcMain.handle('app:show-exported-file', async (_, filePath) => {
+    if (typeof filePath !== 'string' || !filePath.trim() || filePath.length > 4096) throw new Error('Invalid export file path.');
+    const resolved = path.resolve(filePath);
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) throw new Error('The exported video could not be found.');
+    shell.showItemInFolder(resolved);
+    return true;
+  });
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
   ipcMain.handle('app:quit-and-install',()=>{autoUpdater.quitAndInstall();return true;});
   const sendUpdateStatus = status => {
