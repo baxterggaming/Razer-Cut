@@ -383,6 +383,7 @@ app.whenReady().then(()=>{
     return { id, name: path.basename(filePath), path: filePath, url: 'rcmedia://' + id + '/source', kind, size: data.length, duration: Number(asset.duration) || (kind === 'image' ? 5 : 0), aiGenerated: true, license: String(asset.license || 'License details not supplied by AI service'), attribution: String(asset.attribution || 'Creator not listed'), licenseUrl: String(asset.licenseUrl || ''), sourceUrl: String(asset.sourceUrl || '') };
   });
   ipcMain.handle('app:version',()=>app.getVersion());
+  ipcMain.handle('app:open-youtube-studio',()=>shell.openExternal('https://studio.youtube.com/'));
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
   ipcMain.handle('app:quit-and-install',()=>{autoUpdater.quitAndInstall();return true;});
   const sendUpdateStatus = status => {
