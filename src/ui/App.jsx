@@ -104,8 +104,8 @@ export default function App() {
     const dropTime=fraction*timelineScale;
     if(payload.type==='media'){
       const kind=payload.item?.kind;
-      const valid=targetTrack===0&&kind==='video'||targetTrack===1&&(kind==='image'||kind==='video')||targetTrack===2&&kind==='audio';
-      if(!valid){setUpdate('Drop video on V1, images or B-roll video on V2, and audio on A1');return;}
+      const valid=targetTrack===0&&kind==='video'||targetTrack===1&&(kind==='image'||kind==='video')||(tracks[targetTrack]?.name||'').startsWith('A')&&kind==='audio';
+      if(!valid){setUpdate('Drop video on V1, images or B-roll video on V2, and audio on any A track');return;}
       const snappedTime=snapTimelineTime(dropTime,tracks[targetTrack].clips);
       const duration=Number(payload.item.duration)||(kind==='image'?5:0);
       if(targetTrack===0&&hasTimelineOverlap(snappedTime,duration,tracks[0].clips)){setUpdate('That drop would overlap another V1 video clip. Move it to an empty space or use V2 for an overlay.');return;}
@@ -118,7 +118,7 @@ export default function App() {
     const found=tracks[fromTrack].clips.find(c=>c.clipId===clipId);
     if(!found)return;
     const moving={...found};
-    const valid=targetTrack===0&&moving.kind==='video'||targetTrack===1&&(moving.kind==='image'||moving.kind==='video')||targetTrack===2&&moving.kind==='audio';
+    const valid=targetTrack===0&&moving.kind==='video'||targetTrack===1&&(moving.kind==='image'||moving.kind==='video')||(tracks[targetTrack]?.name||'').startsWith('A')&&moving.kind==='audio';
     if(!valid){setUpdate('This media type cannot be placed on that track');return;}
     const next=tracks.map(t=>({...t,clips:[...t.clips]}));
     next[fromTrack].clips=next[fromTrack].clips.filter(c=>c.clipId!==clipId);
