@@ -146,7 +146,7 @@ app.whenReady().then(()=>{
         if (!hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
         args.push('-t', String(item.duration), '-map', '0:v:0', '-map', hasAudio ? '0:a:0?' : '1:a:0', '-vf', [...(item.speed !== 1 ? ['setpts=PTS/' + item.speed] : []), ...(item.rotation ? ['rotate=' + (item.rotation * Math.PI / 180) + ':ow=rotw(iw):oh=roth(ih):c=black'] : []), 'eq=brightness=' + item.brightness + ':contrast=' + item.contrast + ':saturation=' + item.saturation, frameFit, 'fps=' + frameRate, ...(item.fadeIn > 0 ? ['fade=t=in:st=0:d=' + item.fadeIn] : []), ...(item.fadeOut > 0 ? ['fade=t=out:st=' + Math.max(0, item.duration - item.fadeOut) + ':d=' + item.fadeOut] : []), 'format=yuv420p'].join(','), '-af', (hasAudio ? 'volume=' + item.sourceAudioVolume + (item.speed !== 1 ? ',atempo=' + item.speed : '') + ',' : '') + 'aresample=48000', '-shortest', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-avoid_negative_ts', 'make_zero', part);
         event.sender.send('export:progress', { percent: Math.round(i / selected.length * 65), message: 'Preparing video clip ' + (i + 1) + ' of ' + selected.length });
-        await runExportFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.end - item.start);
+        await runExportFfmpeg(args); parts.push(part); timelineCursor = Math.max(timelineCursor, item.timelineStart + item.duration);
       }
       const listFile = path.join(tempDir, 'concat.txt');
       await fs.promises.writeFile(listFile, parts.map(file => "file '" + file.replace(/'/g, "'\\''") + "'").join('\n'));
