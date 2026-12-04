@@ -52,3 +52,25 @@ test('snaps dropped clips to nearby clip edges and prevents primary-track overla
   assert.equal(hasTimelineOverlap(5, 3, clips), false);
   assert.equal(hasTimelineOverlap(8, 2, clips, 'b'), false);
 });
+
+
+test('splits video and audio clips at sequence playhead positions', async () => {
+  const { splitClipAtTime } = await import('../src/core/timeline.mjs');
+  let id = 0;
+  const [left, right] = splitClipAtTime({ clipId: 'v', kind: 'video', start: 2, end: 12, timelineStart: 5, duration: 10 }, 9, () => 'split-' + (++id));
+  assert.equal(left.duration, 4); assert.equal(left.end, 6);
+  assert.equal(right.duration, 6); assert.equal(right.start, 6); assert.equal(right.timelineStart, 9);
+});
+test('trims audio and image clips against sequence time', async () => {
+  const { trimClipAtTime } = await import('../src/core/timeline.mjs');
+  const audio = trimClipAtTime({ kind: 'audio', start: 3, end: 13, timelineStart: 2, duration: 10 }, 6, 'start');
+  assert.equal(audio.start, 7); assert.equal(audio.timelineStart, 6); assert.equal(audio.duration, 6);
+  const image = trimClipAtTime({ kind: 'image', start: 0, end: 8, timelineStart: 0, duration: 8 }, 5, 'end');
+  assert.equal(image.duration, 5); assert.equal(image.end, 8);
+});
+test('ripple delete closes the gap across all tracks without moving earlier clips', async () => {
+  const { rippleDeleteClip } = await import('../src/core/timeline.mjs');
+  const result = rippleDeleteClip([{ clips: [{ clipId: 'a', timelineStart: 0, duration: 4 }, { clipId: 'b', timelineStart: 4, duration: 3 }] }, { clips: [{ clipId: 'music', timelineStart: 8, duration: 5 }] }], 0, 'b');
+  assert.equal(result.playhead, 4); assert.deepEqual(result.tracks[0].clips.map(c => c.clipId), ['a']);
+  assert.equal(result.tracks[1].clips[0].timelineStart, 5);
+});
