@@ -103,3 +103,49 @@ export function hasTimelineOverlap(position, duration, clips = [], ignoreClipId 
     return timelineStart(clip) < end - 0.001 && timelineEnd(clip) > start + 0.001;
   });
 }
+
+
+/** Split a timeline clip at a sequence-time playhead position. */
+export function splitClipAtTime(clip, position, makeId = () => globalThis.crypto.randomUUID()) {
+  const start = timelineStart(clip);
+  const duration = clipDuration(clip);
+  const offset = Number(position) - start;
+  if (!Number.isFinite(offset) || offset <= 0.05 || offset >= duration - 0.05) return null;
+  const sourceStart = Math.max(0, Number(clip.start) || 0);
+  const timedSource = ['video', 'audio'].includes(clip.kind);
+  const sourceCut = sourceStart + offset;
+  const left = { ...clip, clipId: makeId(), duration: offset, ...(timedSource ? { end: sourceCut } : {}) };
+  const right = { ...clip, clipId: makeId(), timelineStart: Number(position), at: Number(position), duration: duration - offset, ...(timedSource ? { start: sourceCut } : {}) };
+  return [left, right];
+}
+
+/** Trim either edge using a sequence-time playhead position. */
+export function trimClipAtTime(clip, position, edge) {
+  const start = timelineStart(clip);
+  const duration = clipDuration(clip);
+  const end = start + duration;
+  const point = Number(position);
+  if (!Number.isFinite(point) || point <= start + 0.05 || point >= end - 0.05) return null;
+  const offset = point - start;
+  const timedSource = ['video', 'audio'].includes(clip.kind);
+  const sourceStart = Math.max(0, Number(clip.start) || 0);
+  if (edge === 'start') return { ...clip, timelineStart: point, at: point, duration: duration - offset, ...(timedSource ? { start: sourceStart + offset } : {}) };
+  if (edge === 'end') return { ...clip, duration: offset, ...(timedSource ? { end: sourceStart + offset } : {}) };
+  return null;
+}
+
+/** Remove one clip and ripple later clips on every track left by its duration. */
+export function rippleDeleteClip(tracks, trackIndex, clipId) {
+  const sourceTrack = tracks[trackIndex];
+  const removed = sourceTrack?.clips?.find(clip => clip.clipId === clipId);
+  if (!removed) return null;
+  const start = timelineStart(removed);
+  const end = timelineEnd(removed);
+  const duration = clipDuration(removed);
+  const next = tracks.map(track => ({ ...track, clips: track.clips.filter(clip => clip.clipId !== clipId).map(clip => {
+    if (timelineStart(clip) < end - 0.001) return clip;
+    const position = Math.max(0, timelineStart(clip) - duration);
+    return { ...clip, timelineStart: position, at: position };
+  }) }));
+  return { tracks: next, playhead: start, removed };
+}
