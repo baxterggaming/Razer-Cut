@@ -385,9 +385,17 @@ app.whenReady().then(()=>{
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
   ipcMain.handle('app:quit-and-install',()=>{autoUpdater.quitAndInstall();return true;});
-  autoUpdater.on('update-available',()=>win?.webContents.send('updates:status','available'));
-  autoUpdater.on('update-downloaded',()=>win?.webContents.send('updates:status','downloaded'));
-  autoUpdater.on('error',error=>win?.webContents.send('updates:status',error.message));
+  const sendUpdateStatus = status => {
+    if (win && !win.isDestroyed()) win.webContents.send('updates:status', status);
+  };
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => sendUpdateStatus('checking'));
+  autoUpdater.on('update-available', () => sendUpdateStatus('available'));
+  autoUpdater.on('update-not-available', () => sendUpdateStatus('not-available'));
+  autoUpdater.on('download-progress', progress => sendUpdateStatus('download-progress:' + Math.round(progress.percent || 0)));
+  autoUpdater.on('update-downloaded', () => sendUpdateStatus('downloaded'));
+  autoUpdater.on('error', error => sendUpdateStatus('error: ' + (error?.message || 'Unknown update error')));
   createWindow();app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
 });
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
