@@ -256,14 +256,25 @@ app.whenReady().then(()=>{
     await fs.promises.writeFile(filePath, JSON.stringify({ ...payload, savedAt: new Date().toISOString() }, null, 2), 'utf8');
     return { canceled: false, filePath, name: path.basename(filePath) };
   });
+  const loadProjectFile = async filePath => {
+    const resolved = path.resolve(filePath);
+    const stat = await fs.promises.stat(resolved);
+    if (!stat.isFile() || stat.size > 250 * 1024 * 1024) throw new Error('Project file is missing, invalid, or larger than 250 MB.');
+    const raw = JSON.parse(await fs.promises.readFile(resolved, 'utf8'));
+    if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks) || raw.tracks.length > 32 || raw.tracks.some(track => !track || !Array.isArray(track.clips))) throw new Error('This file is not a valid Razer Cut project.');
+    const clipCount = raw.tracks.reduce((total, track) => total + track.clips.length, 0);
+    if (clipCount > 100000) throw new Error('This project contains too many timeline clips to open safely.');
+    const project = restoreProjectMedia(raw);
+    return { canceled: false, filePath: resolved, name: path.basename(resolved), project };
+  };
   ipcMain.handle('project:open', async () => {
     const result = await dialog.showOpenDialog(win, { title: 'Open Razer Cut project', properties: ['openFile'], filters: [{ name: 'Razer Cut Project', extensions: ['rcut', 'json'] }] });
     if (result.canceled || !result.filePaths[0]) return { canceled: true };
-    const filePath = result.filePaths[0];
-    const raw = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
-    if (raw.format !== 'RazerCutProject' || !Array.isArray(raw.tracks)) throw new Error('This file is not a valid Razer Cut project.');
-    const project = restoreProjectMedia(raw);
-    return { canceled: false, filePath, name: path.basename(filePath), project };
+    return loadProjectFile(result.filePaths[0]);
+  });
+  ipcMain.handle('project:open-recent', async (_, filePath) => {
+    if (typeof filePath !== 'string' || !filePath.trim() || filePath.length > 4096) throw new Error('Invalid recent project path.');
+    return loadProjectFile(filePath);
   });
   ipcMain.handle('ai:get-access-token', async () => {
     if (!safeStorage.isEncryptionAvailable()) return '';

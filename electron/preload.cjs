@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('razerCut', {
   importSRT: () => ipcRenderer.invoke('captions:import-srt'),
   exportSRT: content => ipcRenderer.invoke('captions:export-srt', content),
   openProject: () => ipcRenderer.invoke('project:open'),
+  openRecentProject: filePath => ipcRenderer.invoke('project:open-recent', filePath),
   onExportProgress: callback => { const listener=(_,progress)=>callback(progress);ipcRenderer.on('export:progress',listener);return ()=>ipcRenderer.removeListener('export:progress',listener); },
   getVersion: () => ipcRenderer.invoke('app:version'),
   openYouTubeStudio: () => ipcRenderer.invoke('app:open-youtube-studio'),
