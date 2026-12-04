@@ -217,11 +217,11 @@ export default function App() {
     setSelectedClip(updated);setUpdate('AI asset replaced with your selected media');
   }
   async function installUpdate(){try{await window.razerCut?.installUpdate?.();}catch(error){setUpdate('Update install failed: '+(error?.message||'Unknown error'));}}
-  async function checkUpdates(){setUpdate('Checking…');try{await window.razerCut?.checkForUpdates?.();setUpdate('Update check started');}catch{setUpdate('Could not check');}}
+  async function checkUpdates(){setUpdate('Checking for updates…');try{await window.razerCut?.checkForUpdates?.();}catch(error){setUpdate('Update check failed: '+(error?.message||'Unknown error'));}}
   React.useEffect(()=>{localStorage.setItem('razerCut.aiEndpoint',aiEndpoint);},[aiEndpoint]);
   React.useEffect(()=>{window.razerCut?.getAIAccessToken?.().then(token=>{setAiAccessToken(token||'');setAiTokenLoaded(true);}).catch(()=>setAiTokenLoaded(true));},[]);
   React.useEffect(()=>{if(aiTokenLoaded)window.razerCut?.saveAIAccessToken?.(aiAccessToken).catch(()=>{});},[aiAccessToken,aiTokenLoaded]);
-  React.useEffect(()=>window.razerCut?.onUpdateStatus?.(s=>setUpdate(s==='available'?'Update available':s==='downloaded'?'Ready to install':s)),[]);
+  React.useEffect(()=>window.razerCut?.onUpdateStatus?.(s=>{if(s==='available')setUpdate('Update available — downloading…');else if(s==='downloaded')setUpdate('Ready to install');else if(s==='checking')setUpdate('Checking for updates…');else if(s==='not-available')setUpdate('Up to date');else if(s.startsWith('download-progress:'))setUpdate('Downloading update: '+s.split(':')[1]+'%');else setUpdate(s);}),[]);
   React.useEffect(()=>window.razerCut?.onExportProgress?.(p=>{setExportProgress(p.percent||0);setUpdate(p.message||'Exporting…');}),[]);
   React.useEffect(()=>{const onKeyDown=e=>{if(!(e.ctrlKey||e.metaKey))return;const key=e.key.toLowerCase();const target=e.target;if(target?.tagName==='INPUT'||target?.tagName==='TEXTAREA'||target?.isContentEditable)return;if(key==='s'){e.preventDefault();saveProject();return;}if(key!=='z'&&key!=='y')return;e.preventDefault();if(key==='y'||e.shiftKey)redo();else undo();};window.addEventListener('keydown',onKeyDown);return()=>window.removeEventListener('keydown',onKeyDown);},[history,future,tracks,selectedClip,videos,images,audioFiles,projectPath]);
 
