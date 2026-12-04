@@ -59,3 +59,6 @@
 .timeline-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#3a4b5e #111722;scrollbar-width:thin}.timeline-scroll>.ruler{position:relative;cursor:crosshair}.timeline-scroll>.track .track-content{cursor:crosshair;overflow:hidden}.track-playhead,.ruler-playhead{position:absolute;top:0;bottom:0;width:2px;background:#f2f7ff;box-shadow:0 0 7px #4bc8ff;z-index:8;pointer-events:none}.ruler-playhead{top:0;bottom:-1px}.track-playhead{height:100%}.timeline-scroll>.track .clip{z-index:3}.timeline-scroll>.track .track-playhead{z-index:6}
 
 .caption-style-control{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0;color:#a9bac8;font-size:12px}.caption-style-control input[type="range"]{flex:1;min-width:90px}.caption-style-control input[type="color"]{width:46px;height:30px;border:1px solid #34485a;border-radius:5px;background:#111923;padding:2px}.caption-modal textarea{width:100%;min-height:110px;background:#0c131d;border:1px solid #34485a;border-radius:8px;color:#eaf2f8;padding:12px;resize:vertical}.caption-modal{max-height:90vh;overflow:auto}
+
+
+.clip-flips{display:flex;gap:6px;align-items:center}.clip-flips button{padding:7px 9px;border:1px solid #354355;border-radius:6px;color:#b8c5d7;font-size:9px;background:#151f2c}.clip-flips button.active{border-color:#49c3ed;background:#16364a;color:#e7f8ff}

@@ -18,17 +18,18 @@ The development branch contains the following features. AI Edit is intentionally
 
 Included capabilities:
 - Import local video, image, and audio files.
-- Organize video, overlay/image, audio, and caption lanes on a timeline.
+- Organize video, overlay/image, multiple independent audio lanes, and caption lanes on a timeline. Add extra audio lanes as needed and mix their clips into the exported soundtrack.
 - Move clips with magnetic snapping to nearby edit points, split and trim video, audio, image, and caption clips at the sequence playhead, ripple-delete a gap across tracks, prevent accidental V1 overlaps, and use undo/redo for timeline edits.
 - Use keyboard shortcuts: Space to play/pause, S to split at the playhead, Delete/Backspace to remove a selected clip, R to ripple-delete, Ctrl/Cmd+S to save, and Ctrl/Cmd+Z / Ctrl/Cmd+Y to undo/redo.
 - Position, scale, and adjust opacity for V2 image/video overlays; exported overlays use the same transform settings.
 - Import and export SRT subtitle files, edit caption clips, and render captions into MP4 exports.
-- Adjust audio clip volume and fade-in/fade-out levels.
+- Adjust audio clip volume and fade-in/fade-out levels across multiple audio lanes.
+- Adjust video clip playback speed, 90-degree rotation, crop/zoom, horizontal/vertical flips, and original clip audio volume.
 - Apply per-clip video fade-in and fade-out transitions.
 - Export in widescreen 16:9, vertical 9:16, or square 1:1 formats, with center-cropping for vertical and square output.
 - Zoom the timeline view out to see longer edits.
 - Preview imported media and play sequential video clips.
-- Add and edit manual caption clips for the preview.
+- Add and edit manual caption clips for the preview, including text size, text color, background color, and background opacity.
 - Adjust brightness, contrast, and saturation for video clips.
 - Save and reopen `.rcut` project files.
 - Relink source media when project files are moved to another computer or folder.

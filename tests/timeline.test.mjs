@@ -25,6 +25,12 @@ test('export plan preserves timeline positions, trims, and audio settings', () =
   assert.equal(plan.duration, 9.5);
 });
 
+test('export plan collects audio clips from every audio lane', () => {
+  const plan = buildExportPlan([{clips:[]},{clips:[]},{name:'A1  •  Audio',clips:[{id:'one',kind:'audio',start:0,end:4,timelineStart:0,volume:0.8}]},{name:'SUB  •  Captions',clips:[]},{name:'A2  •  Audio',clips:[{id:'two',kind:'audio',start:1,end:5,timelineStart:6,volume:0.5}]}]);
+  assert.deepEqual(plan.audio.map(item=>item.id), ['one','two']);
+  assert.equal(plan.audio[1].timelineStart, 6);
+});
+
 test('parses SRT cues into editable caption clips and ignores malformed blocks', () => {
   let id = 0;
   const parsed = parseSRT('\uFEFF1\n00:00:01,250 --> 00:00:03,500\nFirst line\nSecond line\n\nbad block\n\n2\n00:00:04.000 --> 00:00:05.000\nNext', () => 'id-' + (++id));
