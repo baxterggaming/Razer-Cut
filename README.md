@@ -6,18 +6,21 @@ Razer Cut is a local-first desktop video editor for Windows and macOS.
 
 ## Current release
 
-The current published build is **v0.4.8** (early access). Windows x64 and universal macOS installers are published on GitHub Releases.
+The current published build is **v0.5.0** (early-access prerelease, published December 4, 2026). Windows x64 and universal macOS installers are published on GitHub Releases.
 
 - **Windows 10/11 (64-bit):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
 - **macOS Universal (Intel + Apple Silicon):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
 - [All GitHub releases](https://github.com/baxterggaming/Razer-Cut/releases)
 
-## Current development capabilities
+## Current v0.5.0 capabilities
 
-The development branch contains the following features. AI Edit is intentionally paused for this release. Installer artifacts are not considered release-ready until matching Windows and macOS Actions builds pass.
+The v0.5.0 early-access build includes the following editing capabilities. AI Edit is intentionally paused and shown as Coming Soon. The v0.5.0 Windows and universal macOS installer builds completed successfully in GitHub Actions.
 
 Included capabilities:
-- Import local video, image, and audio files.
+- Start from the project library, create a project, open recent projects, and choose Manual Edit; AI Edit is clearly marked Coming Soon.
+- Import local video, image, and audio files into the Media Pool; preview, search, sort, and organize assets, and relink missing source media.
+- Use a dedicated right-side Inspector dock for controls associated with the selected clip.
+- Open a prefilled Report a Bug issue draft from the app. It includes app version, OS, architecture, active workspace, track count, clip count, and media count. The user reviews and submits the report on GitHub; the app does not silently publish it.
 - Organize video, overlay/image, multiple independent audio lanes, and caption lanes on a timeline. Add extra audio lanes as needed and mix their clips into the exported soundtrack.
 - Move clips with magnetic snapping to nearby edit points, split and trim video, audio, image, and caption clips at the sequence playhead, ripple-delete a gap across tracks, prevent accidental V1 overlaps, and use undo/redo for timeline edits.
 - Use keyboard shortcuts: Space to play/pause, S to split at the playhead, Delete/Backspace to remove a selected clip, R to ripple-delete, Ctrl/Cmd+S to save, and Ctrl/Cmd+Z / Ctrl/Cmd+Y to undo/redo.
@@ -70,7 +73,7 @@ npm run build:mac:universal
 
 ## Auto-updates
 
-Packaged builds check GitHub Releases at startup and can check on demand. Available updates download automatically; the app reports checking, up-to-date, download progress, ready-to-install, and error states. Restart to install a downloaded update. The v0.4.8 release includes the Windows `latest.yml` and macOS `latest-mac.yml` metadata files required by electron-updater. This confirms the release feed is published, but an end-to-end install test still requires running an older packaged build and allowing it to download and install v0.4.2. After a version-matched release candidate is merged into `main`, the workflow builds both installers and automatically creates a prerelease tag matching `package.json` (for example, `v0.4.0`) once both platform builds pass. Pushing a matching version tag manually is also supported.
+Packaged builds check GitHub Releases at startup and can check on demand. Available updates download automatically; the app reports checking, up-to-date, download progress, ready-to-install, and error states. Restart to install a downloaded update. The v0.5.0 release includes the Windows `latest.yml` and macOS `latest-mac.yml` metadata files required by electron-updater. This confirms the release feed is published, but an end-to-end install test still requires running an older packaged build and allowing it to download and install v0.4.2. After a version-matched release candidate is merged into `main`, the workflow builds both installers and automatically creates a prerelease tag matching `package.json` (for example, `v0.4.0`) once both platform builds pass. Pushing a matching version tag manually is also supported.
 
 ## Third-party media engine
 
