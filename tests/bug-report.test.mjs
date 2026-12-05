@@ -31,7 +31,7 @@ test('bug report fields are length-limited and diagnostic counts are bounded', (
     trackCount: -5,
     mediaCount: 'not-a-number'
   }, {});
-  assert.equal((body.match(/x/g) || []).length, 1800);
+  assert.equal(body.split('## What happened?\\n')[1].split('\\n\\n## Steps to reproduce')[0].length, 1800);
   assert.match(body, /clipCount: 100000/);
   assert.match(body, /trackCount: 0/);
   assert.match(body, /mediaCount: 0/);
