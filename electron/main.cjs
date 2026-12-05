@@ -402,29 +402,12 @@ app.whenReady().then(()=>{
   ipcMain.handle('app:version',()=>app.getVersion());
   ipcMain.handle('app:open-youtube-studio',()=>shell.openExternal('https://studio.youtube.com/'));
   ipcMain.handle('app:report-bug', async (_, diagnostics = {}) => {
-    const safe = {
-      appVersion: String(diagnostics.appVersion || app.getVersion()).slice(0, 32),
+    const { createBugReportBody } = require('./bug-report.cjs');
+    const body = createBugReportBody(diagnostics, {
+      appVersion: app.getVersion(),
       platform: process.platform,
-      architecture: process.arch,
-      workspace: String(diagnostics.workspace || 'Unknown').slice(0, 40),
-      clipCount: Math.max(0, Math.min(100000, Number(diagnostics.clipCount) || 0)),
-      trackCount: Math.max(0, Math.min(1000, Number(diagnostics.trackCount) || 0)),
-      mediaCount: Math.max(0, Math.min(100000, Number(diagnostics.mediaCount) || 0))
-    };
-    const body = [
-      '## What happened?',
-      'Describe what went wrong and what you expected to happen.',
-      '',
-      '## Steps to reproduce',
-      '1. ',
-      '2. ',
-      '3. ',
-      '',
-      '## Diagnostics (automatically added by Razer Cut)',
-      Object.entries(safe).map(([key, value]) => key + ': ' + value).join('\\n'),
-      '',
-      'No project files, media, file paths, or private tokens are included.'
-    ].join('\\n');
+      architecture: process.arch
+    });
     const url = 'https://github.com/baxterggaming/Razer-Cut/issues/new?title=' + encodeURIComponent('Razer Cut bug report') + '&body=' + encodeURIComponent(body) + '&labels=bug';
     await shell.openExternal(url);
     return true;
