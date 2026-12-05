@@ -1,4 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
+if (document.documentElement) document.documentElement.dataset.platform = process.platform;
 contextBridge.exposeInMainWorld('razerCut', {
   pickMedia: kind => ipcRenderer.invoke('media:pick', kind),
   relinkMedia: (id, kind) => ipcRenderer.invoke('media:relink', id, kind),
@@ -17,6 +18,8 @@ contextBridge.exposeInMainWorld('razerCut', {
   reportBug: diagnostics => ipcRenderer.invoke('app:report-bug', diagnostics),
   showExportedFile: filePath => ipcRenderer.invoke('app:show-exported-file', filePath),
   checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  getUpdateState: () => ipcRenderer.invoke('app:get-update-state'),
+  downloadUpdate: () => ipcRenderer.invoke('app:download-update'),
   installUpdate: () => ipcRenderer.invoke('app:quit-and-install'),
   onUpdateStatus: callback => { const listener=(_,status)=>callback(status);ipcRenderer.on('updates:status',listener);return ()=>ipcRenderer.removeListener('updates:status',listener); },
   getAIAccessToken: () => ipcRenderer.invoke('ai:get-access-token'),

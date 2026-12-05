@@ -6,6 +6,13 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { MAX_PROJECT_BYTES, validateProjectData } = require('./project.cjs');
+const { createUpdateState } = require('./update-state.cjs');
+const updateState = createUpdateState();
+function sendUpdateStatus(next) {
+  const state = updateState.set(next);
+  if (win && !win.isDestroyed()) win.webContents.send('updates:status', state);
+  return state;
+}
 function getFfmpegPath() {
   const binary = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
   const bundled = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'resources'), 'ffmpeg', process.platform + '-' + process.arch, binary);
@@ -26,7 +33,10 @@ function createWindow() {
   win = new BrowserWindow({ width:1500,height:940,minWidth:1050,minHeight:680,backgroundColor:'#090b10',frame:process.platform==='darwin',titleBarStyle:process.platform==='darwin'?'hiddenInset':'hidden',titleBarOverlay:process.platform==='win32'?{color:'#10131b',symbolColor:'#dce3f1',height:38}:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true} });
   if(process.env.VITE_DEV_SERVER_URL) win.loadURL(process.env.VITE_DEV_SERVER_URL); else win.loadFile(path.join(__dirname,'../dist/index.html'));
   win.webContents.setWindowOpenHandler(({url})=>{shell.openExternal(url);return {action:'deny'};});
-  if(app.isPackaged) autoUpdater.checkForUpdatesAndNotify().catch(()=>{});
+  win.webContents.once('did-finish-load', () => {
+    sendUpdateStatus(updateState.get());
+    if(app.isPackaged) autoUpdater.checkForUpdates().catch(error => sendUpdateStatus({status:'error',message:error?.message||'Update check failed'}));
+  });
 }
 function detectAudio(file) {
   return new Promise(resolve => {
@@ -419,19 +429,28 @@ app.whenReady().then(()=>{
     shell.showItemInFolder(resolved);
     return true;
   });
-  ipcMain.handle('app:check-updates',async()=>{if(!app.isPackaged)return {status:'dev'};return autoUpdater.checkForUpdates();});
-  ipcMain.handle('app:quit-and-install',()=>{autoUpdater.quitAndInstall();return true;});
-  const sendUpdateStatus = status => {
-    if (win && !win.isDestroyed()) win.webContents.send('updates:status', status);
-  };
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('checking-for-update', () => sendUpdateStatus('checking'));
-  autoUpdater.on('update-available', () => sendUpdateStatus('available'));
-  autoUpdater.on('update-not-available', () => sendUpdateStatus('not-available'));
-  autoUpdater.on('download-progress', progress => sendUpdateStatus('download-progress:' + Math.round(progress.percent || 0)));
-  autoUpdater.on('update-downloaded', () => sendUpdateStatus('downloaded'));
-  autoUpdater.on('error', error => sendUpdateStatus('error: ' + (error?.message || 'Unknown update error')));
+  ipcMain.handle('app:get-update-state',()=>updateState.get());
+  ipcMain.handle('app:check-updates',async()=>{
+    if(!app.isPackaged)return {status:'dev'};
+    sendUpdateStatus({status:'checking'});
+    try{return await autoUpdater.checkForUpdates();}
+    catch(error){sendUpdateStatus({status:'error',message:error?.message||'Update check failed'});throw error;}
+  });
+  ipcMain.handle('app:download-update',async()=>{
+    if(!app.isPackaged)throw new Error('Updates are only available in an installed build.');
+    if(updateState.get().status!=='available')throw new Error('There is no available update to download.');
+    sendUpdateStatus({status:'downloading',percent:0});
+    return autoUpdater.downloadUpdate();
+  });
+  ipcMain.handle('app:quit-and-install',()=>{sendUpdateStatus({status:'installing'});autoUpdater.quitAndInstall();return true;});
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on('checking-for-update', () => sendUpdateStatus({status:'checking'}));
+  autoUpdater.on('update-available', info => sendUpdateStatus({status:'available',version:info?.version||null}));
+  autoUpdater.on('update-not-available', () => sendUpdateStatus({status:'not-available'}));
+  autoUpdater.on('download-progress', progress => sendUpdateStatus({status:'download-progress',percent:Math.round(progress.percent||0)}));
+  autoUpdater.on('update-downloaded', info => sendUpdateStatus({status:'downloaded',version:info?.version||null}));
+  autoUpdater.on('error', error => sendUpdateStatus({status:'error',message:error?.message||'Unknown error'}));
   createWindow();app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
 });
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
