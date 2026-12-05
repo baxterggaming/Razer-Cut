@@ -20,7 +20,7 @@ Included capabilities:
 - Start from the project library, create a project, open recent projects, and choose Manual Edit; AI Edit is clearly marked Coming Soon.
 - Import local video, image, and audio files into the Media Pool; preview, search, sort, and organize assets, and relink missing source media.
 - Use a dedicated right-side Inspector dock for controls associated with the selected clip.
-- Open a prefilled Report a Bug issue draft from the app. It includes app version, OS, architecture, active workspace, track count, clip count, and media count. The user reviews and submits the report on GitHub; the app does not silently publish it.
+- Use the guided in-app Report a Bug form to describe the issue, reproduction steps, expected result, and actual result. It adds app version, OS, architecture, active workspace, track count, clip count, and media count, then opens a GitHub draft for the user to review and submit. The app does not silently publish reports. No project files, media, file paths, or private tokens are attached.
 - Organize video, overlay/image, multiple independent audio lanes, and caption lanes on a timeline. Add extra audio lanes as needed and mix their clips into the exported soundtrack.
 - Move clips with magnetic snapping to nearby edit points, split and trim video, audio, image, and caption clips at the sequence playhead, ripple-delete a gap across tracks, prevent accidental V1 overlaps, and use undo/redo for timeline edits.
 - Use keyboard shortcuts: Space to play/pause, S to split at the playhead, Delete/Backspace to remove a selected clip, R to ripple-delete, Ctrl/Cmd+S to save, and Ctrl/Cmd+Z / Ctrl/Cmd+Y to undo/redo.
