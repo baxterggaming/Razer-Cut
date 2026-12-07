@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+build/icon.ico
+build/icon.icns
+.env
+.env.local
+.DS_Store
+*.log
+resources/models/*
+!resources/models/.gitkeep

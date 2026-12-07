@@ -1,0 +1,158 @@
+name: Build Razer Cut installers
+
+concurrency:
+  group: razer-cut-release-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  push:
+    branches: [main, v1.0.0-development]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run automated tests
+        run: npm test
+      - name: Validate package version matches release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          test "$PACKAGE_VERSION" = "$TAG_VERSION" || { echo "Tag $TAG_VERSION does not match package version $PACKAGE_VERSION"; exit 1; }
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            command: npm run build:win
+            artifact: windows-x64
+          - os: macos-latest
+            command: npm run build:mac:universal
+            artifact: macos-universal
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Generate installer icons
+        run: npm run icons
+      - name: Stage Windows FFmpeg
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path resources/ffmpeg/win32-x64 | Out-Null
+          $ffmpeg = node -p "require('ffmpeg-static')"
+          Copy-Item $ffmpeg resources/ffmpeg/win32-x64/ffmpeg.exe
+      - name: Stage both macOS FFmpeg architectures
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in x64 arm64; do
+            mkdir -p "resources/ffmpeg/darwin-$arch"
+            npm_config_platform=darwin npm_config_arch="$arch" npm install --prefix ".ffmpeg-$arch" --no-save --package-lock=false --no-audit --no-fund ffmpeg-static@5.3.0
+            cp ".ffmpeg-$arch/node_modules/ffmpeg-static/ffmpeg" "resources/ffmpeg/darwin-$arch/ffmpeg"
+            chmod 755 "resources/ffmpeg/darwin-$arch/ffmpeg"
+            "resources/ffmpeg/darwin-$arch/ffmpeg" -version
+          done
+      - name: Verify installer resources
+        shell: bash
+        run: |
+          test -s build/icon.ico
+          test -s build/icon.icns
+          if [ "${{ runner.os }}" = "Windows" ]; then test -s resources/ffmpeg/win32-x64/ffmpeg.exe; fi
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            test -s resources/ffmpeg/darwin-x64/ffmpeg
+            test -s resources/ffmpeg/darwin-arm64/ffmpeg
+          fi
+      - name: Build installers
+        run: ${{ matrix.command }}
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: razer-cut-${{ matrix.artifact }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest*.yml
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Decide whether this version should be published
+        id: release
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            VERSION=$(node -p "require('./package.json').version")
+            TAG="v$VERSION"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Download all platform installers
+        if: steps.release.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish versioned GitHub release
+        if: steps.release.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: Razer Cut ${{ steps.release.outputs.tag }}
+          body: |
+            ## Razer Cut ${{ github.ref_name }}
+
+            Cross-platform early-access desktop video editor.
+
+            ### Downloads
+            - **Windows:** Windows x64 installer (.exe)
+            - **macOS:** Universal installer (.dmg; Intel + Apple Silicon)
+
+            ### Important limitations
+            See the repository README for supported features and known limitations. macOS signing/notarization and Windows code signing are not configured.
+          draft: false
+          prerelease: true
+          make_latest: false
+          files: artifacts/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
