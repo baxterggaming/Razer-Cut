@@ -78,7 +78,7 @@ app.whenReady().then(()=>{
     const runExportFfmpeg = args => { if (exportCancelRequested) return Promise.reject(new Error('Export cancelled.')); return runFfmpeg(args, child => { activeExportChild = child; }); };
     const outputHeight = exportOptions.resolution === '720p' ? 720 : 1080;
     const aspectRatio = ['9:16', '1:1'].includes(exportOptions.aspectRatio) ? exportOptions.aspectRatio : '16:9';
-    const dimensions = aspectRatio === '9:16' ? { width: Math.round(outputHeight * 9 / 16 / 2) * 2, height: outputHeight } : aspectRatio === '1:1' ? { width: outputHeight, height: outputHeight } : { width: Math.round(outputHeight * 16 / 9 / 2) * 2, height: outputHeight };
+    const dimensions = aspectRatio === '9:16' ? { width: outputHeight, height: Math.round(outputHeight * 16 / 9 / 2) * 2 } : aspectRatio === '1:1' ? { width: outputHeight, height: outputHeight } : { width: Math.round(outputHeight * 16 / 9 / 2) * 2, height: outputHeight };
     const frameFit = aspectRatio === '16:9' ? 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=decrease,pad=' + dimensions.width + ':' + dimensions.height + ':(ow-iw)/2:(oh-ih)/2' : 'scale=' + dimensions.width + ':' + dimensions.height + ':force_original_aspect_ratio=increase,crop=' + dimensions.width + ':' + dimensions.height;
     const crf = exportOptions.quality === 'draft' ? 26 : exportOptions.quality === 'high' ? 17 : 20;
     const frameRate = ['24','30','60'].includes(String(exportOptions.frameRate)) ? Number(exportOptions.frameRate) : 30;
@@ -123,12 +123,25 @@ app.whenReady().then(()=>{
           }
           if (line) lines.push(line);
           const shown = lines.slice(0, 3);
-          const fontSize = Math.max(24, Math.min(96, Number(item.fontSize) || 54));
+          const fontSize = Math.max(24, Math.min(180, Number(item.fontSize) || 54));
           const color = /^#[0-9a-fA-F]{6}$/.test(item.color || '') ? item.color : '#ffffff';
           const backgroundColor = /^#[0-9a-fA-F]{6}$/.test(item.backgroundColor || '') ? item.backgroundColor : '#080b12';
           const backgroundOpacity = Math.max(0, Math.min(1, Number(item.backgroundOpacity ?? 0.48)));
-          const textSvg = shown.map((value, index) => '<text x="960" y="' + (930 + index * (fontSize * 1.15) - (shown.length - 1) * fontSize * 0.575) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="' + fontSize + '" font-weight="700" fill="' + color + '" stroke="#10131b" stroke-width="7" paint-order="stroke">' + escapeXml(value) + '</text>').join('');
-          const svg = '<svg width="1920" height="1080" xmlns="http://www.w3.org/2000/svg"><rect x="180" y="' + (870 - (shown.length - 1) * 34) + '" width="1560" height="' + (112 + (shown.length - 1) * 68) + '" rx="24" fill="' + backgroundColor + '" fill-opacity="' + backgroundOpacity + '"/>' + textSvg + '</svg>';
+          const fontChoices = { Arial: 'Arial, sans-serif', Impact: 'Impact, sans-serif', Georgia: 'Georgia, serif', 'Trebuchet MS': 'Trebuchet MS, sans-serif', Verdana: 'Verdana, sans-serif' };
+          const fontFamily = fontChoices[item.fontFamily] || fontChoices.Arial;
+          const align = ['left','center','right'].includes(item.align) ? item.align : 'center';
+          const anchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle';
+          const x = align === 'left' ? dimensions.width * 0.09 : align === 'right' ? dimensions.width * 0.91 : dimensions.width / 2;
+          const positionY = Math.max(8, Math.min(90, Number(item.positionY) || 82)) / 100;
+          const outline = Math.max(0, Math.min(12, Number(item.outline) || 0));
+          const lineHeight = fontSize * 1.15;
+          const baseY = dimensions.height * positionY - ((shown.length - 1) * lineHeight) / 2;
+          const textSvg = shown.map((value, index) => '<text x="' + x + '" y="' + (baseY + index * lineHeight) + '" text-anchor="' + anchor + '" font-family="' + fontFamily + '" font-size="' + fontSize + '" font-weight="' + (item.bold === false ? '500' : '700') + '" fill="' + color + '" stroke="#10131b" stroke-width="' + outline + '" paint-order="stroke">' + escapeXml(value) + '</text>').join('');
+          const boxWidth = dimensions.width * 0.84;
+          const boxHeight = Math.max(fontSize * 1.6, shown.length * lineHeight + fontSize * 0.5);
+          const boxX = align === 'left' ? dimensions.width * 0.06 : align === 'right' ? dimensions.width * 0.10 : (dimensions.width - boxWidth) / 2;
+          const boxY = baseY - fontSize * 0.95;
+          const svg = '<svg width="' + dimensions.width + '" height="' + dimensions.height + '" xmlns="http://www.w3.org/2000/svg"><rect x="' + boxX + '" y="' + boxY + '" width="' + boxWidth + '" height="' + boxHeight + '" rx="' + Math.max(8, fontSize * 0.25) + '" fill="' + backgroundColor + '" fill-opacity="' + backgroundOpacity + '"/>' + textSvg + '</svg>';
           const png = path.join(tempDir, 'caption-' + overlays.length + '.png');
           await require('sharp')(Buffer.from(svg)).png().toFile(png);
           overlays.push({ file: png, kind: 'image', timelineStart: Math.max(0, Number(item.timelineStart) || 0), duration, generated: true });

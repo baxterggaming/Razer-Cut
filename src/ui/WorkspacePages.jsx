@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Aperture, AudioLines, Download, Film, Layers3, Plus, Scissors, Trash2 } from 'lucide-react';
 
-export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles=[],tracks=[],selectedClip,onSelectClip,onImportPhotos,onAddPhoto,onSplit,onTrimStart,onTrimEnd,onRippleDelete,onUpdateClip,onOpenPublish,onSetWorkspace}) {
+export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles=[],tracks=[],selectedClip,onSelectClip,onImportPhotos,onAddPhoto,onSplit,onTrimStart,onTrimEnd,onRippleDelete,onUpdateClip,onOpenPublish,onSetWorkspace,captionCount=0,onAddCaption,onImportSRT,onExportSRT,exportAspectRatio='16:9',onSetAspectRatio}) {
   const [albumName,setAlbumName]=useState('My Album');
   const [albums,setAlbums]=useState([]);
   const [activeAlbum,setActiveAlbum]=useState('All Photos');
@@ -37,6 +37,18 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
     <div className="workspace-stat-grid"><div className="workspace-stat"><b>{videoClips.length}</b><span>Video clips</span></div><div className="workspace-stat"><b>{audioClips.length}</b><span>Audio clips</span></div><div className="workspace-stat"><b>{tracks.length}</b><span>Timeline tracks</span></div></div>
     <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Fusion')}><Layers3 size={12}/> Fusion</button><button onClick={()=>onSetWorkspace('Color')}><Aperture size={12}/> Color</button><button onClick={()=>onSetWorkspace('Fairlight')}><AudioLines size={12}/> Fairlight</button></div>
     <p className="workspace-tool-copy">Keyboard: Space = play/pause · S = split · Delete = remove · Ctrl/Cmd+Z = undo · Ctrl/Cmd+S = save.</p>
+  </div>;
+  if(workspace==='Shorts')return <div className="workspace-tool-page shorts-tools">
+    {header('YouTube Shorts Studio','VERTICAL VIDEO WORKSPACE','Build short-form videos in a dedicated 9:16 workflow. Add titles and captions, reframe footage, and export a vertical MP4.')}
+    <div className="shorts-format-card"><div className="shorts-format-preview"><span>9:16</span><b>SHORTS</b></div><div><strong>Vertical video</strong><small>1080 × 1920 · 30 FPS recommended</small><small>{exportAspectRatio==='9:16'?'Vertical export selected':'Select vertical format before export'}</small></div></div>
+    <div className="workspace-tool-heading"><strong>Format</strong><span>CANVAS</span></div>
+    <div className="workspace-tool-actions"><button className="shorts-primary" onClick={()=>onSetAspectRatio('9:16')}>Set 9:16 Vertical</button><button onClick={()=>onSetAspectRatio('16:9')}>Switch to 16:9</button><button onClick={onOpenPublish}><Download size={12}/> Export settings</button></div>
+    <div className="workspace-tool-heading"><strong>Text & subtitles</strong><span>{captionCount} ITEMS</span></div>
+    <div className="workspace-tool-actions"><button onClick={onAddCaption}>+ Add title / caption</button><button onClick={onImportSRT}>Import SRT</button><button onClick={onExportSRT} disabled={!captionCount}>Export SRT</button></div>
+    <div className="workspace-tool-heading"><strong>Shorts checklist</strong><span>BEFORE EXPORT</span></div>
+    <ul className="shorts-checklist"><li>Start with a clear hook</li><li>Keep the subject inside the central safe area</li><li>Keep captions clear of bottom platform controls</li><li>Trim pauses and maintain intentional pacing</li><li>Review the vertical preview before exporting</li></ul>
+    <p className="workspace-tool-copy">Use the Edit page for precise cuts, audio, graphics, and overlays. Export creates a local MP4; upload it to YouTube through YouTube Studio.</p>
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Edit')}><Scissors size={12}/> Return to Edit</button><button onClick={onOpenPublish}><Download size={12}/> Publish Shorts</button></div>
   </div>;
   if(workspace==='Fusion')return <div className="workspace-tool-page">
     {header('Fusion Compositing','NODE WORKSPACE','Use the current overlay transform controls to position and blend layered footage.')}
