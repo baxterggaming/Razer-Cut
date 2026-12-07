@@ -22,8 +22,6 @@ contextBridge.exposeInMainWorld('razerCut', {
   downloadUpdate: () => ipcRenderer.invoke('app:download-update'),
   installUpdate: () => ipcRenderer.invoke('app:quit-and-install'),
   onUpdateStatus: callback => { const listener=(_,status)=>callback(status);ipcRenderer.on('updates:status',listener);return ()=>ipcRenderer.removeListener('updates:status',listener); },
-  getAIAccessToken: () => ipcRenderer.invoke('ai:get-access-token'),
-  saveAIAccessToken: token => ipcRenderer.invoke('ai:save-access-token', token),
-  runAI: (endpoint, accessToken, request) => ipcRenderer.invoke('ai:run', endpoint, accessToken, request),
+  runAI: request => ipcRenderer.invoke('ai:run', request),
   downloadAIAsset: asset => ipcRenderer.invoke('ai:download-asset', asset)
 });
