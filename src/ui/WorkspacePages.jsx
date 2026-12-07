@@ -1,0 +1,72 @@
+import React, { useMemo, useState } from 'react';
+import { Aperture, AudioLines, Download, Film, Layers3, Plus, Scissors, Trash2 } from 'lucide-react';
+
+export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles=[],tracks=[],selectedClip,onSelectClip,onImportPhotos,onAddPhoto,onSplit,onTrimStart,onTrimEnd,onRippleDelete,onUpdateClip,onOpenPublish,onSetWorkspace}) {
+  const [albumName,setAlbumName]=useState('My Album');
+  const [albums,setAlbums]=useState([]);
+  const [activeAlbum,setActiveAlbum]=useState('All Photos');
+  const [activeNode,setActiveNode]=useState('Transform');
+  const videoClips=useMemo(()=>tracks.flatMap((t,index)=>(t.clips||[]).filter(c=>c.kind==='video').map(c=>({...c,trackIndex:index}))),[tracks]);
+  const audioClips=useMemo(()=>tracks.flatMap((t,index)=>(t.clips||[]).filter(c=>c.kind==='audio').map(c=>({...c,trackIndex:index}))),[tracks]);
+  const selectedPhoto=selectedClip?.kind==='image'?selectedClip:null;
+  const makeAlbum=()=>{const name=albumName.trim();if(name&&!albums.includes(name)){setAlbums(old=>[...old,name]);setActiveAlbum(name);}};
+  const header=(title,tag,copy)=><><div className="workspace-tool-heading"><strong>{title}</strong><span>{tag}</span></div><p className="workspace-tool-copy">{copy}</p></>;
+  if(workspace==='Photo')return <div className="workspace-tool-page">
+    {header('Photo Album','PHOTO WORKSPACE','Organize still images, preview selected photos and place them into your video sequence.')}
+    <div className="workspace-tool-actions"><button onClick={onImportPhotos}><Plus size={12}/> Import Photos</button><button onClick={()=>selectedPhoto&&onAddPhoto(selectedPhoto)} disabled={!selectedPhoto}>Add to Timeline</button></div>
+    <div style={{display:'flex',gap:5}}><input aria-label="Album name" value={albumName} onChange={e=>setAlbumName(e.target.value)} placeholder="New album name" style={{minWidth:0,flex:1,background:'#0a111a',border:'1px solid #34465a',borderRadius:5,padding:7,color:'#dce8f4',fontSize:10}}/><button className="workspace-tool-button" onClick={makeAlbum}>Create Album</button></div>
+    <div className="workspace-tool-actions"><button onClick={()=>setActiveAlbum('All Photos')}>All Photos ({photos.length})</button>{albums.map(name=><button key={name} onClick={()=>setActiveAlbum(name)}>{name}</button>)}</div>
+    {photos.length?<div className="workspace-photo-grid">{photos.map(photo=><button key={photo.id} className={'workspace-photo '+(selectedClip?.id===photo.id?'selected':'')} onClick={()=>onSelectClip(photo)}><img src={photo.url} alt=""/><span>{photo.name}</span></button>)}</div>:<div className="workspace-empty">Your photo album is empty. Import photos to build a still-image collection.</div>}
+    {selectedPhoto&&<><div className="workspace-tool-heading"><strong>Photo Adjustments</strong><span>LIVE PREVIEW</span></div>
+      <label className="workspace-tool-copy">Exposure <input type="range" min="-0.5" max="0.5" step=".01" value={selectedPhoto.color?.brightness??0} onChange={e=>onUpdateClip({color:{...(selectedPhoto.color||{}),brightness:Number(e.target.value)}})}/> {Number(selectedPhoto.color?.brightness??0).toFixed(2)}</label>
+      <label className="workspace-tool-copy">Saturation <input type="range" min="0" max="2" step=".01" value={selectedPhoto.color?.saturation??1} onChange={e=>onUpdateClip({color:{...(selectedPhoto.color||{}),saturation:Number(e.target.value)}})}/> {Number(selectedPhoto.color?.saturation??1).toFixed(2)}</label>
+      <label className="workspace-tool-copy">Warmth <input type="range" min="0" max="1" step=".01" value={selectedPhoto.color?.temperature??0} onChange={e=>onUpdateClip({color:{...(selectedPhoto.color||{}),temperature:Number(e.target.value)}})}/> {Number(selectedPhoto.color?.temperature??0).toFixed(2)}</label>
+      <div className="workspace-tool-actions"><button onClick={()=>onUpdateClip({color:{brightness:0,contrast:1,saturation:1,temperature:0,hue:0},rotation:0,cropZoom:1,flipH:false,flipV:false})}>Reset Photo</button><button onClick={()=>onUpdateClip({rotation:((Number(selectedPhoto.rotation)||0)+90)%360})}>Rotate 90°</button><button onClick={()=>onUpdateClip({flipH:!selectedPhoto.flipH})}>Flip Horizontal</button></div></>}
+    <p className="workspace-tool-copy">Album collections are currently session-only. Photo files remain on your computer.</p>
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Media')}><Film size={12}/> Media Pool</button></div>
+  </div>;
+  if(workspace==='Cut')return <div className="workspace-tool-page">
+    {header('Cut Page','FAST ASSEMBLY','Build a quick sequence from your video clips, then refine it in the Edit page.')}
+    <div className="workspace-stat-grid"><div className="workspace-stat"><b>{videoClips.length}</b><span>Video clips</span></div><div className="workspace-stat"><b>{tracks.length}</b><span>Tracks</span></div><div className="workspace-stat"><b>{Math.round(videoClips.reduce((n,c)=>n+(Number(c.duration)||0),0))}s</b><span>Clip duration</span></div></div>
+    <div className="workspace-clip-list">{videoClips.length?videoClips.map(clip=><button key={clip.clipId} className={'workspace-clip '+(selectedClip?.clipId===clip.clipId?'selected':'')} onClick={()=>onSelectClip(clip)}><span>{clip.name}</span><small>{(Number(clip.duration)||0).toFixed(1)}s</small></button>):<div className="workspace-empty">Import videos in Media, then add them to the timeline.</div>}</div>
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Edit')}><Scissors size={12}/> Open Edit Page</button><button onClick={onSplit} disabled={!selectedClip?.clipId}>Split</button><button onClick={onTrimStart} disabled={!selectedClip?.clipId}>Trim Start</button><button onClick={onTrimEnd} disabled={!selectedClip?.clipId}>Trim End</button><button onClick={onRippleDelete} disabled={!selectedClip?.clipId}><Trash2 size={12}/> Ripple Delete</button></div>
+    <p className="workspace-tool-copy">Use the timeline below for precise placement. Select a clip before trimming or splitting.</p>
+  </div>;
+  if(workspace==='Edit')return <div className="workspace-tool-page">
+    {header('Edit Page','PRECISION EDITING','Arrange tracks, trim clips, add titles and captions, and refine your sequence.')}
+    <div className="workspace-stat-grid"><div className="workspace-stat"><b>{videoClips.length}</b><span>Video clips</span></div><div className="workspace-stat"><b>{audioClips.length}</b><span>Audio clips</span></div><div className="workspace-stat"><b>{tracks.length}</b><span>Timeline tracks</span></div></div>
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Fusion')}><Layers3 size={12}/> Fusion</button><button onClick={()=>onSetWorkspace('Color')}><Aperture size={12}/> Color</button><button onClick={()=>onSetWorkspace('Fairlight')}><AudioLines size={12}/> Fairlight</button></div>
+    <p className="workspace-tool-copy">Keyboard: Space = play/pause · S = split · Delete = remove · Ctrl/Cmd+Z = undo · Ctrl/Cmd+S = save.</p>
+  </div>;
+  if(workspace==='Fusion')return <div className="workspace-tool-page">
+    {header('Fusion Compositing','NODE WORKSPACE','Use the current overlay transform controls to position and blend layered footage.')}
+    <div className="fusion-node-flow">{['Media In','Transform','Merge','Media Out'].map((node,i)=><React.Fragment key={node}>{i>0&&<span className="fusion-node-arrow">→</span>}<button className={'fusion-node '+(activeNode===node?'active':'')} onClick={()=>setActiveNode(node)}>{node}</button></React.Fragment>)}</div>
+    <div className="workspace-tool-heading"><strong>{activeNode} Node</strong><span>SELECTED</span></div>
+    <p className="workspace-tool-copy">{activeNode==='Transform'?'Adjust scale, position and opacity for selected V2 overlays in the Inspector.':activeNode==='Merge'?'Composite an overlay above the main video track.':'Connect media through the current compositing chain.'}</p>
+    <p className="workspace-tool-copy">This is the first node-workspace interface; a full node-based effects engine is not implemented yet.</p>
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Edit')}>Back to Edit</button><button onClick={()=>onSetWorkspace('Color')}>Color Page →</button></div>
+  </div>;
+  if(workspace==='Color')return <div className="workspace-tool-page">
+    {header('Color Grading','COLOR WORKSPACE','Adjust brightness, contrast and saturation for the selected video clip in the Inspector.')}
+    <div className="workspace-stat-grid"><div className="workspace-stat"><b>{selectedClip?.kind==='video'?'VIDEO':'—'}</b><span>Selected media</span></div><div className="workspace-stat"><b>{Number(selectedClip?.color?.brightness??0).toFixed(2)}</b><span>Brightness</span></div><div className="workspace-stat"><b>{Number(selectedClip?.color?.saturation??1).toFixed(2)}</b><span>Saturation</span></div></div>
+    {selectedClip?.kind==='video'&&<><div className="workspace-tool-heading"><strong>Creative Grade</strong><span>LIVE PREVIEW</span></div>
+      <label className="workspace-tool-copy">Temperature <input type="range" min="0" max="1" step=".01" value={selectedClip.color?.temperature??0} onChange={e=>onUpdateClip({color:{...(selectedClip.color||{}),temperature:Number(e.target.value)}})}/> {Number(selectedClip.color?.temperature??0).toFixed(2)}</label>
+      <label className="workspace-tool-copy">Hue shift <input type="range" min="-180" max="180" step="1" value={selectedClip.color?.hue??0} onChange={e=>onUpdateClip({color:{...(selectedClip.color||{}),hue:Number(e.target.value)}})}/> {Number(selectedClip.color?.hue??0)}°</label>
+      <div className="workspace-tool-actions"><button onClick={()=>onUpdateClip({color:{brightness:0,contrast:1,saturation:1,temperature:0,hue:0}})}>Reset Grade</button><button onClick={()=>onUpdateClip({color:{brightness:-.04,contrast:1.18,saturation:1.12,temperature:.12,hue:0}})}>Cinematic</button><button onClick={()=>onUpdateClip({color:{brightness:.04,contrast:1.12,saturation:1.45,temperature:0,hue:0}})}>Vivid</button><button onClick={()=>onUpdateClip({color:{brightness:0,contrast:1.12,saturation:0,temperature:0,hue:0}})}>Black & White</button></div></>}
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Edit')}>Edit Page</button><button onClick={()=>onSetWorkspace('Deliver')}><Download size={12}/> Deliver</button></div>
+    <p className="workspace-tool-copy">Added live temperature and hue controls plus creative grade presets. These are lightweight preview filters, not a professional color-science engine or scopes.</p>
+  </div>;
+  if(workspace==='Fairlight')return <div className="workspace-tool-page">
+    {header('Fairlight Audio','AUDIO WORKSPACE','Manage audio clips and adjust their clip gain and fades.')}
+    <div className="workspace-stat-grid"><div className="workspace-stat"><b>{audioFiles.length}</b><span>Audio assets</span></div><div className="workspace-stat"><b>{audioClips.length}</b><span>Timeline clips</span></div><div className="workspace-stat"><b>{tracks.filter(t=>(t.name||'').startsWith('A')).length}</b><span>Audio tracks</span></div></div>
+    <div className="workspace-clip-list">{audioClips.length?audioClips.map(clip=><button key={clip.clipId} className={'workspace-clip '+(selectedClip?.clipId===clip.clipId?'selected':'')} onClick={()=>onSelectClip(clip)}><span>{clip.name}</span><small>{Math.round((clip.volume??1)*100)}%</small></button>):<div className="workspace-empty">Import audio in Media and add it to an audio track.</div>}</div>
+    {selectedClip?.kind==='audio'&&<label className="workspace-tool-copy">Clip gain <input type="range" min="0" max="2" step=".01" value={selectedClip.volume??1} onChange={e=>onUpdateClip({volume:Number(e.target.value)})}/> {Math.round((selectedClip.volume??1)*100)}%</label>}
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Edit')}>Return to Edit</button></div>
+  </div>;
+  if(workspace==='Deliver')return <div className="workspace-tool-page">
+    {header('Deliver','EXPORT WORKSPACE','Choose a render preset, export your MP4, and review the completed file.')}
+    <div className="workspace-stat-grid"><div className="workspace-stat"><b>{videoClips.length}</b><span>Video clips</span></div><div className="workspace-stat"><b>{Math.round(Math.max(0,...tracks.flatMap(t=>(t.clips||[]).map(c=>(Number(c.timelineStart)||0)+(Number(c.duration)||0)))))}s</b><span>Sequence length</span></div><div className="workspace-stat"><b>MP4</b><span>Current format</span></div></div>
+    <div className="workspace-tool-actions"><button onClick={onOpenPublish}><Download size={12}/> Open Export Settings</button><button onClick={()=>onSetWorkspace('Edit')}>Back to Edit</button></div>
+  </div>;
+  return <div className="workspace-tool-page">{header('Media','MEDIA MANAGEMENT','Import and organize your video, image and audio assets in the Media Pool.')}</div>;
+}
