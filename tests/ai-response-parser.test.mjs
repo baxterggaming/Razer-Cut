@@ -24,3 +24,7 @@ test("handles braces and escaped quotes inside JSON strings", () => {
 test("rejects output with no valid JSON object", () => {
   assert.throws(() => parseModelText("I cannot create a valid edit plan."), /valid JSON edit plan/);
 });
+
+test("reads Cloudflare AI response wrapper fields", () => {
+  assert.deepEqual(parseModelText({ response: JSON.stringify(plan) }), plan);
+});
