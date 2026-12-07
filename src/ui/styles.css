@@ -189,3 +189,7 @@ body{min-width:0;width:100%;overflow:hidden}
 .workspace-page-cut .timeline{height:200px}
 .workspace-page-deliver .inspector-panel{width:300px}
 @media(max-width:1120px){.workspace-nav-top{justify-content:flex-start}.workspace-nav-top button{min-width:70px;padding:5px 8px}.workspace-tool-page{max-height:42%}}
+
+/* v0.6.1 editor controls */
+.timeline-actions button.active{border-color:#37b6e8;color:#8edcff;background:rgba(55,182,232,.12)}
+.color-panel input[type="checkbox"]{accent-color:#37b6e8;margin-right:7px}
