@@ -22,7 +22,7 @@ function json(data, status = 200, extra = {}) {
 function cors(request, env) {
   const origin = request.headers.get("origin") || "";
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  const headers = { "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "authorization, content-type", vary: "Origin" };
+  const headers = { "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type", vary: "Origin" };
   if (allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
@@ -111,8 +111,10 @@ export default {
     const headers = cors(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (request.method !== "POST") return json({ error: "Use POST for AI Edit requests." }, 405, headers);
-    if (!env.AI || !env.RAZER_CUT_ACCESS_TOKEN) return json({ error: "The free AI service is not configured yet." }, 503, headers);
-    if ((request.headers.get("authorization") || "") !== "Bearer " + env.RAZER_CUT_ACCESS_TOKEN) return json({ error: "This Razer Cut AI service is not authorized for this installation." }, 401, headers);
+    if (!env.AI || !env.AI_RATE_LIMITER) return json({ error: "The free AI service is not configured yet." }, 503, headers);
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const rate = await env.AI_RATE_LIMITER.limit({ key: clientIp });
+    if (!rate.success) return json({ error: "Too many AI requests from this network. Please wait a minute and try again." }, 429, headers);
     const declaredLength = Number(request.headers.get("content-length") || 0);
     if (declaredLength > MAX_REQUEST_BYTES) return json({ error: "AI request is larger than the 18 MB limit." }, 413, headers);
     let form;
