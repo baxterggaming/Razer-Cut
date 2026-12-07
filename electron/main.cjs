@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -305,27 +305,8 @@ app.whenReady().then(()=>{
     if (typeof filePath !== 'string' || !filePath.trim() || filePath.length > 4096) throw new Error('Invalid recent project path.');
     return loadProjectFile(filePath);
   });
-  ipcMain.handle('ai:get-access-token', async () => {
-    if (!safeStorage.isEncryptionAvailable()) return '';
-    const tokenPath = path.join(app.getPath('userData'), 'ai-access-token.bin');
-    try {
-      const encrypted = await fs.promises.readFile(tokenPath);
-      return safeStorage.decryptString(encrypted);
-    } catch { return ''; }
-  });
-  ipcMain.handle('ai:save-access-token', async (_, token) => {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure token storage is unavailable on this device.');
-    if (typeof token !== 'string' || token.length > 300) throw new Error('Invalid AI service access token.');
-    const tokenPath = path.join(app.getPath('userData'), 'ai-access-token.bin');
-    if (!token) { await fs.promises.rm(tokenPath, { force: true }); return true; }
-    await fs.promises.writeFile(tokenPath, safeStorage.encryptString(token), { mode: 0o600 });
-    return true;
-  });
-  ipcMain.handle('ai:run', async (_, endpoint, accessToken, request) => {
-    let target;
-    try { target = new URL(endpoint); } catch { throw new Error('Enter a valid HTTPS AI service URL first.'); }
-    if (target.protocol !== 'https:' || target.username || target.password) throw new Error('The AI service must use a secure HTTPS URL.');
-    if (typeof accessToken !== 'string' || accessToken.length < 20 || accessToken.length > 300) throw new Error('Enter the private Razer Cut access token supplied by the service administrator.');
+  ipcMain.handle('ai:run', async (_, request) => {
+    const target = new URL('https://razer-cut-ai.baxterg61.workers.dev');
     if (!request || typeof request !== 'object' || !Array.isArray(request.referenceMediaIds) || !Array.isArray(request.media)) throw new Error('Invalid AI edit request.');
     const ids = [...new Set(request.referenceMediaIds)].slice(0, 4);
     const mediaMap = new Map(request.media.filter(item => ['video', 'image'].includes(item.kind)).map(item => [item.id, item]));
@@ -383,7 +364,7 @@ app.whenReady().then(()=>{
       form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples }));
       let response;
       try {
-        response = await fetch(target, { method: 'POST', headers: { authorization: 'Bearer ' + accessToken }, body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
+        response = await fetch(target, { method: 'POST', body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
       } catch (error) {
         throw new Error('Could not reach the AI service: ' + (error?.message || 'network error'));
       }
