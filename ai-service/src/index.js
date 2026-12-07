@@ -1,3 +1,5 @@
+import { parseModelText } from "./parse-model-text.mjs";
+
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_REQUEST_BYTES = 18 * 1024 * 1024;
 const MAX_REFERENCE_IMAGES = 16;
@@ -23,14 +25,6 @@ function cors(request, env) {
   const headers = { "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "authorization, content-type", vary: "Origin" };
   if (allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
-}
-function parseModelText(result) {
-  const raw = typeof result === "string" ? result : result?.response || result?.result || result?.output_text || "";
-  const cleaned = String(raw).trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("The free AI model did not return a JSON edit plan.");
-  return JSON.parse(cleaned.slice(start, end + 1));
 }
 function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
