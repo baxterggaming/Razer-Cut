@@ -6,15 +6,15 @@ Razer Cut is a local-first desktop video editor for Windows and macOS.
 
 ## Current release
 
-The current published build is **v0.5.0** (early-access prerelease, published December 4, 2026). Windows x64 and universal macOS installers are published on GitHub Releases.
+The current published build is **v0.6.4** (early-access prerelease, published December 4, 2026). Windows x64 and universal macOS installers are published on GitHub Releases.
 
 - **Windows 10/11 (64-bit):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
 - **macOS Universal (Intel + Apple Silicon):** [Download the latest release](https://github.com/baxterggaming/Razer-Cut/releases/latest)
 - [All GitHub releases](https://github.com/baxterggaming/Razer-Cut/releases)
 
-## Current v0.5.0 capabilities
+## Current v0.6.4 capabilities
 
-The v0.5.0 early-access build includes the following editing capabilities. AI Edit is intentionally paused and shown as Coming Soon. The v0.5.0 Windows and universal macOS installer builds completed successfully in GitHub Actions.
+The v0.6.4 early-access build includes the following editing capabilities. AI Edit now has an active assistant panel and direct timeline-edit workflow; connect the free Cloudflare AI service to run model-powered commands. The v0.6.4 Windows and universal macOS installer builds completed successfully in GitHub Actions.
 
 Included capabilities:
 - Start from the project library, create a project, open recent projects, and choose Manual Edit; AI Edit is clearly marked Coming Soon.
@@ -42,7 +42,7 @@ Included capabilities:
 ## Known limitations
 
 - V2 image/video overlays and manual caption clips are composited into exported MP4 files. Cross-dissolve transitions, animated keyframes, multiple independent audio buses, and advanced audio mixing are still in development.
-- AI Edit is temporarily paused and shown as **Coming Soon** while the core editor is completed. AI research and service setup are being handled separately; no AI endpoint, account, or paid model is required to use the current editor.
+- AI editing requires the separately deployed free Cloudflare Workers AI service. The assistant UI and timeline-edit pipeline are included, but the Worker must be deployed and its HTTPS endpoint and private access token configured before model-powered commands work. Free daily quota applies; no paid fallback is enabled.
 - MP4 export supports 720p or 1080p, 16:9 / 9:16 / 1:1 aspect ratios, 24/30/60 FPS, and Draft, Balanced, or High quality. Proxy generation, hardware-accelerated export, bitrate controls, and direct in-app YouTube API uploads are not implemented. After export, Razer Cut can open YouTube Studio so you can manually select and upload the rendered MP4. MP4 export can be cancelled while rendering.
 - Projects autosave locally after changes and attempt to restore the most recent recovery snapshot on the next launch. Use Save Project to create a portable `.rcut` file; autosave is a recovery safety net, not a replacement for manual project backups.
 - The macOS build is not signed or notarized, and the Windows installer is not code-signed. The operating system may show security warnings.
@@ -73,7 +73,7 @@ npm run build:mac:universal
 
 ## Auto-updates
 
-Packaged builds check GitHub Releases at startup and can check on demand. Available updates download automatically; the app reports checking, up-to-date, download progress, ready-to-install, and error states. Restart to install a downloaded update. The v0.5.0 release includes the Windows `latest.yml` and macOS `latest-mac.yml` metadata files required by electron-updater. This confirms the release feed is published, but an end-to-end install test still requires running an older packaged build and allowing it to download and install v0.4.2. After a version-matched release candidate is merged into `main`, the workflow builds both installers and automatically creates a prerelease tag matching `package.json` (for example, `v0.4.0`) once both platform builds pass. Pushing a matching version tag manually is also supported.
+Packaged builds check GitHub Releases at startup and can check on demand. Available updates download automatically; the app reports checking, up-to-date, download progress, ready-to-install, and error states. Restart to install a downloaded update. The v0.6.4 release includes the Windows `latest.yml` and macOS `latest-mac.yml` metadata files required by electron-updater. This confirms the release feed is published, but an end-to-end install test still requires running an older packaged build and allowing it to download and install v0.4.2. After a version-matched release candidate is merged into `main`, the workflow builds both installers and automatically creates a prerelease tag matching `package.json` (for example, `v0.4.0`) once both platform builds pass. Pushing a matching version tag manually is also supported.
 
 ## Third-party media engine
 
