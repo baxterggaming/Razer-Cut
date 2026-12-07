@@ -193,3 +193,24 @@ body{min-width:0;width:100%;overflow:hidden}
 /* v0.6.1 editor controls */
 .timeline-actions button.active{border-color:#37b6e8;color:#8edcff;background:rgba(55,182,232,.12)}
 .color-panel input[type="checkbox"]{accent-color:#37b6e8;margin-right:7px}
+
+/* Resolve-inspired project library thumbnails */
+.project-library-tools{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+.project-search{flex:1;max-width:420px}
+.project-search input,.project-sort select{width:100%;background:#0d1721;border:1px solid #2b4050;border-radius:8px;color:#eaf2f8;padding:11px 13px;outline:none}
+.project-search input:focus,.project-sort select:focus{border-color:#42b9e8}
+.project-sort{display:flex;align-items:center;gap:9px;color:#8da1b2;font-size:12px}
+.project-sort select{min-width:160px}
+.project-card{padding:0;overflow:hidden;min-height:0;gap:0;border-radius:12px;transition:border-color .18s,transform .18s,box-shadow .18s}
+.project-card:hover{box-shadow:0 12px 30px #0005}
+.project-thumb{position:relative;width:100%;aspect-ratio:16/9;background:#0a1119;overflow:hidden}
+.project-thumb>img{width:100%;height:100%;object-fit:cover;display:block}
+.project-thumb-empty{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#527084;background:linear-gradient(145deg,#142635,#0b131c)}
+.project-thumb-empty span{font-size:9px;letter-spacing:2px;font-weight:800;color:#71899a}
+.project-thumb-open{position:absolute;inset:0;display:grid;place-items:center;background:#07111dcc;color:#fff;font-size:11px;font-weight:800;letter-spacing:1.5px;opacity:0;transition:opacity .18s}
+.project-card:hover .project-thumb-open{opacity:1}
+.project-card-info{display:flex;flex-direction:column;gap:6px;padding:14px 15px 16px;min-width:0}
+.project-card-info b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.project-card-info small{color:#8da1b2;font-size:11px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:650px){.project-library-tools{align-items:stretch;flex-direction:column}.project-sort{justify-content:space-between}.project-sort select{width:auto}}
