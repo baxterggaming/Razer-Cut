@@ -2,6 +2,11 @@ name: Deploy Razer Cut AI service
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ai-service/**'
+      - '.github/workflows/deploy-ai.yml'
 
 permissions:
   contents: read
