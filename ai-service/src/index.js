@@ -172,7 +172,7 @@ export default {
       "You CAN create title cards and text overlays: use caption operations on the captions track. Only use exact wording supplied by the user or project; never invent transcripts or quotes. Style captions with fontSize, color, backgroundColor, backgroundOpacity, fontFamily, bold, align, positionY and outline.",
       "You CAN add imported visual overlays: use add_clip with track overlay, a supplied image/video mediaId, and a valid source range. Optional overlay controls are scale (0.1-2), opacity (0-1), x and y (-50 to 50).",
       "You CAN apply simple fade transitions: use fade on existing clips with fadeIn and/or fadeOut seconds (0-10). A fade is to/from black; do not claim cross-dissolves, wipes, motion transitions, keyframes or other unsupported effects.",
-      "You CAN fade audio clips using the same fade operation. Keep all fade durations within the clip's duration when known."
+      "You CAN fade audio clips using the same fade operation. Keep all fade durations within the clip's duration when known.",
       "For assistant_command, perform only the requested changes. Do not remove or move clips unless asked.",
       "Color values: brightness -1 to 1, contrast 0 to 2, saturation 0 to 3.",
       "Do not claim unsupported cross-dissolves, wipes, keyframes or advanced effects. Captions, imported overlay clips, and simple fade-in/fade-out effects are supported and may be applied when requested.",
@@ -180,7 +180,7 @@ export default {
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
       "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
     ].join("\n");
-    const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [{ type: "add_clip", mediaId: "existing media ID", track: "video", timelineStart: 0, sourceStart: 0, sourceEnd: 5 }], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
+    const prompt = system + "\\n\\nPROJECT DATA (JSON):\\n" + JSON.stringify(safeProject) + "\\n\\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "caption", text: "Exact user-provided title", timelineStart: 0, duration: 3, fontSize: 54, color: "#ffffff", backgroundColor: "#080b12", backgroundOpacity: 0.48, fontFamily: "Arial", bold: true, align: "center", positionY: 82, outline: 4 }, { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "add_clip", mediaId: "existing media ID", track: "overlay", timelineStart: 0, sourceStart: 0, sourceEnd: 5, scale: 1, opacity: 1, x: 0, y: 0 } ], brollSuggestions: [] }) + "\\nOnly include operations that are valid for the supplied project.";
     let modelResult;
     let visionFallback = false;
     try {
