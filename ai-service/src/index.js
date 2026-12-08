@@ -1,20 +1,10 @@
 import { parseModelText } from "./parse-model-text.mjs";
+import { TEXT_MODEL, VISION_MODEL, createModelInput } from "./model-input.mjs";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_REQUEST_BYTES = 18 * 1024 * 1024;
 const MAX_REFERENCE_IMAGES = 16;
-const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
-const VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
-const schema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    message: { type: "string" },
-    operations: { type: "array", items: { type: "object" } },
-    brollSuggestions: { type: "array", items: { type: "string" } }
-  },
-  required: ["message", "operations", "brollSuggestions"]
-};
+
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
@@ -169,9 +159,8 @@ export default {
     const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [{ type: "add_clip", mediaId: "existing media ID", track: "video", timelineStart: 0, sourceStart: 0, sourceEnd: 5 }], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;
     try {
-      const input = { prompt, max_tokens: 3000, temperature: 0.1, response_format: { type: "json_schema", json_schema: schema } };
-      if (image) input.image = image;
       const model = image ? VISION_MODEL : TEXT_MODEL;
+      const input = createModelInput(prompt, image, model);
       modelResult = await env.AI.run(model, input);
     } catch (error) {
       const message = String(error?.message || "");
