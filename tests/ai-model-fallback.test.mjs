@@ -17,7 +17,7 @@ test("vision failure falls back to text-only planning without claiming image ana
   assert.equal(calls[0].model, VISION_MODEL);
   assert.equal(calls[1].model, TEXT_MODEL);
   assert.equal("image" in calls[1].input, false);
-  assert.match(calls[1].input.prompt, /Visual reference analysis was unavailable/);
+  assert.match(calls[1].input.messages[0].content, /Visual reference analysis was unavailable/);
 });
 
 test("text-only requests use the text model directly", async () => {
