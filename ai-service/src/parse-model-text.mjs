@@ -19,7 +19,7 @@ function responseText(result) {
       const text = candidate
         .filter(part => part && (part.type === "text" || typeof part.text === "string"))
         .map(part => String(part.text || ""))
-        .join("\\n");
+        .join(String.fromCharCode(10));
       if (text.trim()) return text;
     }
   }
@@ -36,7 +36,7 @@ export function parseModelText(result) {
       const char = cleaned[i];
       if (inString) {
         if (escaped) escaped = false;
-        else if (char === "\\\\") escaped = true;
+        else if (char.charCodeAt(0) === 92) escaped = true;
         else if (char === '"') inString = false;
         continue;
       }
