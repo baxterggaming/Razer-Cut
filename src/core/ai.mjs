@@ -5,7 +5,7 @@ export function validateAIPlan(plan, mediaItems = []) {
     throw new Error('The AI service returned an invalid edit plan.');
   }
   const mediaIds = new Set(mediaItems.map(item => item.id));
-  const allowed = new Set(['add_clip', 'caption', 'move_clip', 'color', 'remove_clip']);
+  const allowed = new Set(['add_clip', 'caption', 'move_clip', 'color', 'remove_clip', 'fade']);
   for (const op of plan.operations) {
     if (!op || !allowed.has(op.type)) throw new Error('The AI plan contains an unsupported edit operation.');
     if (op.type === 'add_clip') {
@@ -19,6 +19,9 @@ export function validateAIPlan(plan, mediaItems = []) {
       if (!Number.isFinite(Number(op.sourceStart ?? 0)) || Number(op.sourceStart ?? 0) < 0) throw new Error('The AI plan contains an invalid source start.');
       if (!Number.isFinite(Number(op.sourceEnd)) || Number(op.sourceEnd) <= Number(op.sourceStart ?? 0)) throw new Error('The AI plan contains an invalid clip duration.');
       if (Number(sourceMedia?.duration) > 0 && Number(op.sourceEnd) > Number(sourceMedia.duration)) throw new Error('The AI plan extends beyond the source media duration.');
+    }
+    if (op.type === 'fade' && (typeof op.clipId !== 'string' || !Number.isFinite(Number(op.fadeIn ?? 0)) || !Number.isFinite(Number(op.fadeOut ?? 0)) || Number(op.fadeIn ?? 0) < 0 || Number(op.fadeOut ?? 0) < 0 || Number(op.fadeIn ?? 0) > 10 || Number(op.fadeOut ?? 0) > 10)) {
+      throw new Error('The AI plan contains invalid fade transition durations.');
     }
     if (op.type === 'caption' && (!String(op.text || '').trim() || !Number.isFinite(Number(op.timelineStart)) || Number(op.timelineStart) < 0 || !Number.isFinite(Number(op.duration)) || Number(op.duration) <= 0)) {
       throw new Error('The AI plan contains an invalid caption.');
@@ -56,7 +59,8 @@ export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => cryp
         start: sourceStart,
         end: sourceEnd,
         duration: sourceEnd - sourceStart,
-        volume: 1
+        volume: 1,
+        ...(op.track === 'overlay' ? { scale: Math.max(0.1, Math.min(2, Number(op.scale) || 1)), opacity: Math.max(0, Math.min(1, Number(op.opacity ?? 1))), x: Math.max(-50, Math.min(50, Number(op.x) || 0)), y: Math.max(-50, Math.min(50, Number(op.y) || 0)) } : {})
       };
       next[lane].clips.push(clip);
       next[lane].clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
@@ -65,7 +69,15 @@ export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => cryp
         id: makeId(), clipId: makeId(), kind: 'caption',
         name: String(op.text).trim(), text: String(op.text).trim(),
         timelineStart: Number(op.timelineStart), at: Number(op.timelineStart),
-        start: 0, end: Number(op.duration), duration: Number(op.duration)
+        start: 0, end: Number(op.duration), duration: Number(op.duration),
+        fontSize: Math.max(24, Math.min(96, Number(op.fontSize) || 54)),
+        color: /^#[0-9a-fA-F]{6}$/.test(op.color || '') ? op.color : '#ffffff',
+        backgroundColor: /^#[0-9a-fA-F]{6}$/.test(op.backgroundColor || '') ? op.backgroundColor : '#080b12',
+        backgroundOpacity: Math.max(0, Math.min(1, Number(op.backgroundOpacity ?? 0.48))),
+        fontFamily: ['Arial','Impact','Georgia','Trebuchet MS','Verdana'].includes(op.fontFamily) ? op.fontFamily : 'Arial',
+        bold: op.bold !== false, align: ['left','center','right'].includes(op.align) ? op.align : 'center',
+        positionY: Math.max(8, Math.min(90, Number(op.positionY) || 82)),
+        outline: Math.max(0, Math.min(12, Number(op.outline) || 4))
       };
       next[TRACK_INDEX.captions].clips.push(clip);
       next[TRACK_INDEX.captions].clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
@@ -79,6 +91,10 @@ export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => cryp
         if (op.type === 'move_clip') {
           track.clips[index] = { ...track.clips[index], timelineStart: Number(op.timelineStart), at: Number(op.timelineStart) };
           track.clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
+        }
+        if (op.type === 'fade') {
+          const clip = track.clips[index];
+          track.clips[index] = { ...clip, fadeIn: Math.max(0, Math.min(10, Number(op.fadeIn) || 0)), fadeOut: Math.max(0, Math.min(10, Number(op.fadeOut) || 0)) };
         }
         if (op.type === 'color') {
           const clip = track.clips[index];
