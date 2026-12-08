@@ -16,22 +16,43 @@ function cors(request, env) {
   if (allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
-function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
+export function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
   }
-  const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip"]);
+  const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip", "fade"]);
   const operations = plan.operations.slice(0, 100).filter(op => {
     if (!op || !allowed.has(op.type)) return false;
     if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track); return Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
     if (op.type === "caption") return typeof op.text === "string" && op.text.trim().length > 0 && Number.isFinite(Number(op.timelineStart)) && Number.isFinite(Number(op.duration));
-    return typeof op.clipId === "string" && clipIds.has(op.clipId);
+    return typeof op.clipId === "string" && clipIds.has(op.clipId) && (op.type !== "fade" || (Number.isFinite(Number(op.fadeIn ?? 0)) && Number.isFinite(Number(op.fadeOut ?? 0)) && Number(op.fadeIn ?? 0) >= 0 && Number(op.fadeOut ?? 0) >= 0));
   }).map(op => {
     if (op.type === "color") return { type: "color", clipId: op.clipId, brightness: Math.max(-1, Math.min(1, Number(op.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(op.contrast) || 1)), saturation: Math.max(0, Math.min(3, Number(op.saturation) || 1)) };
     if (op.type === "move_clip") return { type: "move_clip", clipId: op.clipId, timelineStart: Math.max(0, Number(op.timelineStart) || 0) };
     if (op.type === "remove_clip") return { type: "remove_clip", clipId: op.clipId };
-    if (op.type === "caption") return { type: "caption", text: op.text.slice(0, 500), timelineStart: Math.max(0, Number(op.timelineStart) || 0), duration: Math.max(0.2, Math.min(30, Number(op.duration) || 2)) };
-    return { type: "add_clip", mediaId: op.mediaId, track: op.track, timelineStart: Math.max(0, Number(op.timelineStart) || 0), sourceStart: Math.max(0, Number(op.sourceStart) || 0), sourceEnd: Number(op.sourceEnd) };
+    if (op.type === "fade") return { type: "fade", clipId: op.clipId, fadeIn: Math.max(0, Math.min(10, Number(op.fadeIn) || 0)), fadeOut: Math.max(0, Math.min(10, Number(op.fadeOut) || 0)) };
+    if (op.type === "caption") return {
+      type: "caption", text: op.text.slice(0, 500),
+      timelineStart: Math.max(0, Number(op.timelineStart) || 0),
+      duration: Math.max(0.2, Math.min(30, Number(op.duration) || 2)),
+      fontSize: Math.max(24, Math.min(96, Number(op.fontSize) || 54)),
+      color: /^#[0-9a-fA-F]{6}$/.test(op.color || "") ? op.color : "#ffffff",
+      backgroundColor: /^#[0-9a-fA-F]{6}$/.test(op.backgroundColor || "") ? op.backgroundColor : "#080b12",
+      backgroundOpacity: Math.max(0, Math.min(1, Number(op.backgroundOpacity ?? 0.48))),
+      fontFamily: ["Arial", "Impact", "Georgia", "Trebuchet MS", "Verdana"].includes(op.fontFamily) ? op.fontFamily : "Arial",
+      bold: op.bold !== false, align: ["left", "center", "right"].includes(op.align) ? op.align : "center",
+      positionY: Math.max(8, Math.min(90, Number(op.positionY) || 82)),
+      outline: Math.max(0, Math.min(12, Number(op.outline) || 4))
+    };
+    return {
+      type: "add_clip", mediaId: op.mediaId, track: op.track,
+      timelineStart: Math.max(0, Number(op.timelineStart) || 0),
+      sourceStart: Math.max(0, Number(op.sourceStart) || 0), sourceEnd: Number(op.sourceEnd),
+      scale: Math.max(0.1, Math.min(2, Number(op.scale) || 1)),
+      opacity: Math.max(0, Math.min(1, Number(op.opacity ?? 1))),
+      x: Math.max(-50, Math.min(50, Number(op.x) || 0)),
+      y: Math.max(-50, Math.min(50, Number(op.y) || 0))
+    };
   });
   return { message: plan.message.slice(0, 2000), operations, brollSuggestions: plan.brollSuggestions.filter(x => typeof x === "string").slice(0, 8).map(x => x.slice(0, 180)) };
 }
@@ -136,7 +157,7 @@ export default {
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
       visualSamples: Array.isArray(payload.visualSamples) ? payload.visualSamples.slice(0, 16).map(sample => ({ mediaId: String(sample.mediaId || "").slice(0, 100), name: String(sample.name || "").slice(0, 120), timestamp: Number.isFinite(Number(sample.timestamp)) ? Number(sample.timestamp) : null })) : [],
       media: payload.media.slice(0, 80).map(item => ({ id: String(item.id).slice(0, 100), name: String(item.name).slice(0, 140), kind: String(item.kind).slice(0, 20), duration: Math.max(0, Math.min(7200, Number(item.duration) || 0)), width: Number(item.width) || 0, height: Number(item.height) || 0 })),
-      timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, color: clip.color || {} })) : [] }))
+      timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, color: clip.color || {}, fadeIn: Number(clip.fadeIn) || 0, fadeOut: Number(clip.fadeOut) || 0, volume: Number(clip.volume ?? 1) })) : [] }))
     };
     const mediaIds = new Set(safeProject.media.map(item => item.id));
     const safeMediaById = new Map(safeProject.media.map(item => [item.id, item]));
@@ -148,10 +169,13 @@ export default {
       "Use only supplied media IDs and existing clip IDs. Never invent IDs, source durations or spoken dialogue.",
       "For rough_cut, create an editable sequence using add_clip. Use valid source ranges within known media durations; choose video for primary edit, overlay for visual media and audio for audio media.",
       "If there is no usable video, explain this and return no operations.",
-      "Only create captions when exact text is provided by the user or project; never invent transcripts.",
+      "You CAN create title cards and text overlays: use caption operations on the captions track. Only use exact wording supplied by the user or project; never invent transcripts or quotes. Style captions with fontSize, color, backgroundColor, backgroundOpacity, fontFamily, bold, align, positionY and outline.",
+      "You CAN add imported visual overlays: use add_clip with track overlay, a supplied image/video mediaId, and a valid source range. Optional overlay controls are scale (0.1-2), opacity (0-1), x and y (-50 to 50).",
+      "You CAN apply simple fade transitions: use fade on existing clips with fadeIn and/or fadeOut seconds (0-10). A fade is to/from black; do not claim cross-dissolves, wipes, motion transitions, keyframes or other unsupported effects.",
+      "You CAN fade audio clips using the same fade operation. Keep all fade durations within the clip's duration when known."
       "For assistant_command, perform only the requested changes. Do not remove or move clips unless asked.",
       "Color values: brightness -1 to 1, contrast 0 to 2, saturation 0 to 3.",
-      "Do not claim transitions, keyframes, compositing or exported overlays were applied; they are not supported.",
+      "Do not claim unsupported cross-dissolves, wipes, keyframes or advanced effects. Captions, imported overlay clips, and simple fade-in/fade-out effects are supported and may be applied when requested.",
       "B-roll suggestions are search terms only; do not invent links, downloads or licenses.",
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
       "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
