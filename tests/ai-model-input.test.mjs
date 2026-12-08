@@ -2,27 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createModelInput, TEXT_MODEL, VISION_MODEL } from "../ai-service/src/model-input.mjs";
 
-test("text AI requests use the supported JSON schema response format", () => {
-  const input = createModelInput("Make a rough cut", null, TEXT_MODEL);
-  assert.deepEqual(input.response_format, {
-    type: "json_schema",
-    json_schema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        message: { type: "string" },
-        operations: { type: "array", items: { type: "object" } },
-        brollSuggestions: { type: "array", items: { type: "string" } }
-      },
-      required: ["message", "operations", "brollSuggestions"]
-    }
-  });
+test("text requests use a currently supported Cloudflare model and no deprecated JSON Mode", () => {
+  const input = createModelInput("Make a rough cut");
+  assert.equal(TEXT_MODEL, "@cf/google/gemma-4-26b-a4b-it");
+  assert.equal(input.prompt, "Make a rough cut");
   assert.equal(input.max_tokens, 3000);
+  assert.equal("response_format" in input, false);
 });
 
-test("vision AI requests include the reference image without unsupported JSON Mode", () => {
+test("vision requests retain the reference image without forcing JSON Mode", () => {
   const image = "data:image/png;base64,ZmFrZQ==";
-  const input = createModelInput("Use the visual reference", image, VISION_MODEL);
+  const input = createModelInput("Use the visual reference", image);
+  assert.equal(VISION_MODEL, "@cf/meta/llama-3.2-11b-vision-instruct");
   assert.equal(input.image, image);
   assert.equal("response_format" in input, false);
   assert.equal(input.max_tokens, 3000);
