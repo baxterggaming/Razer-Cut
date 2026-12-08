@@ -1,5 +1,5 @@
 import { parseModelText } from "./parse-model-text.mjs";
-import { TEXT_MODEL, VISION_MODEL, createModelInput } from "./model-input.mjs";
+import { runEditModel } from "./run-edit-model.mjs";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_REQUEST_BYTES = 18 * 1024 * 1024;
@@ -158,21 +158,27 @@ export default {
     ].join("\n");
     const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [{ type: "add_clip", mediaId: "existing media ID", track: "video", timelineStart: 0, sourceStart: 0, sourceEnd: 5 }], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;
+    let visionFallback = false;
     try {
-      const model = image ? VISION_MODEL : TEXT_MODEL;
-      const input = createModelInput(prompt, image, model);
-      modelResult = await env.AI.run(model, input);
+      const modelOutput = await runEditModel(env, prompt, image);
+      modelResult = modelOutput.result;
+      visionFallback = modelOutput.visionFallback;
     } catch (error) {
-      const message = String(error?.message || "");
-      if (/license|agree/i.test(message)) return json({ error: "One-time setup required: the Cloudflare account owner must accept Meta's Llama 3.2 Vision license before the first AI run." }, 503, headers);
-      if (/limit|quota|neuron|429|capacity/i.test(message)) return json({ error: "Razer Cut's free daily AI allowance is temporarily used up. It resets at 00:00 UTC; no paid upgrade is enabled." }, 429, headers);
-      return json({ error: "The free AI model could not complete this edit. Please try a shorter request." }, 502, headers);
+      const message = String(error?.message || error).replace(/[\\r\\n]+/g, " ").slice(0, 240);
+      console.error("Razer Cut AI model execution failed", { model: image ? "vision" : "text", message });
+      if (/limit|quota|neuron|429|capacity|rate.?limit/i.test(message)) {
+        return json({ error: "Razer Cut's free AI allowance or model capacity is temporarily unavailable. Please try again later; no paid fallback is enabled." }, 429, headers);
+      }
+      return json({ error: "AI model request failed: " + message }, 502, headers);
     }
     try {
       const plan = parseModelText(modelResult);
       const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById);
+      if (visionFallback) {
+        safePlan.message = "Visual reference analysis was unavailable, so this edit uses your instructions and project metadata only. " + safePlan.message;
+      }
       const assets = safePlan.brollSuggestions.length ? await findCommonsAssets(safePlan.brollSuggestions, safeProject.timeline) : [];
-      return json({ ...safePlan, assets }, 200, headers);
+      return json({ ...safePlan, assets, visionFallback }, 200, headers);
     } catch (error) {
       return json({ error: error?.message || "The free AI model returned an invalid edit plan. Try a simpler request." }, 502, headers);
     }
