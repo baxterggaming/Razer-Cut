@@ -93,12 +93,16 @@ export default function App() {
     if(item.kind==='image')return {...item,duration:5};
     const element=document.createElement(item.kind==='audio'?'audio':'video');
     element.preload='metadata';element.src=item.url;
-    return new Promise(resolve=>{
-      const finish=()=>{const duration=Number.isFinite(element.duration)?element.duration:0;resolve({...item,duration,sourceDuration:duration,width:element.videoWidth||0,height:element.videoHeight||0});element.removeAttribute('src');element.load();};
-      element.onloadedmetadata=finish;element.onerror=()=>resolve({...item,duration:0});
+    return new Promise((resolve,reject)=>{
+      let settled=false;
+      const cleanup=()=>{element.removeAttribute('src');element.load();};
+      const finish=()=>{if(settled)return;settled=true;const duration=Number.isFinite(element.duration)?element.duration:0;cleanup();if(!(duration>0)){reject(new Error('Razer Cut could not read this media duration. Try re-importing the file.'));return;}resolve({...item,duration,sourceDuration:duration,width:element.videoWidth||0,height:element.videoHeight||0});};
+      const fail=()=>{if(settled)return;settled=true;cleanup();reject(new Error(item.kind==='video'?'The video preview could not be prepared. Try another video file.':'The audio file could not be read.'));};
+      element.onloadedmetadata=finish;element.onerror=fail;
+      window.setTimeout(()=>{if(!settled)fail();},30000);
     });
   }
-  async function importMedia(kind){const files=await window.razerCut?.pickMedia?.(kind);if(!files?.length)return;const enriched=await Promise.all(files.map(inspectMedia));if(kind==='video')setVideos(v=>[...v,...enriched]);else if(kind==='audio')setAudioFiles(v=>[...v,...enriched]);else setImages(v=>[...v,...enriched]);}
+  async function importMedia(kind){try{setUpdate(kind==='video'?'Preparing video previews…':'Importing media…');const files=await window.razerCut?.pickMedia?.(kind);if(!files?.length)return;const enriched=await Promise.all(files.map(inspectMedia));if(kind==='video')setVideos(v=>[...v,...enriched]);else if(kind==='audio')setAudioFiles(v=>[...v,...enriched]);else setImages(v=>[...v,...enriched]);setUpdate('Imported '+enriched.length+' '+kind+(enriched.length===1?'':' files'));}catch(error){setUpdate('Import failed: '+(error?.message||'Could not read media'));}}
   function applyTracks(next){setHistory(h=>[...h.slice(-49),tracks]);setFuture([]);setTracks(next);}
   function undo(){if(!history.length)return;const previous=history[history.length-1];setFuture([...future,tracks].slice(-50));setTracks(previous);setHistory(history.slice(0,-1));const selected=previous.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Undo');}
   function redo(){if(!future.length)return;const next=future[future.length-1];setHistory([...history,tracks].slice(-50));setTracks(next);setFuture(future.slice(0,-1));const selected=next.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Redo');}
@@ -237,6 +241,8 @@ export default function App() {
     const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
     const task=saved?.task??(mode==='AI Edit'&&!hasTimelineVideo?'rough_cut':'assistant_command');
+    const allowCaptions=/\\b(captions?|subtitles?|title card|text overlay|on[- ]screen text|lower thirds?)\\b/i.test(text);
+    const allowOverlays=/\\b(b-?roll|visual overlay|image overlay|video overlay|add (?:an? )?(?:image|picture|video)(?: overlay)?|insert (?:an? )?(?:image|picture|video))\\b/i.test(text);
     if(!text&&!referenceUrl.trim()){setUpdate('Describe the edit or add a reference link');return;}
     if(referenceUrl.trim()){
       let ref;try{ref=new URL(referenceUrl.trim());}catch{setUpdate('Enter a valid YouTube, TikTok, or Instagram reference URL');return;}
@@ -244,7 +250,7 @@ export default function App() {
     }
     if(referenceMediaIds.length>4){setUpdate('Choose no more than four reference files');return;}
     const allMedia=[...videos,...images,...audioFiles];
-    const request={task,prompt:text,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
+    const request={task,prompt:text,allowCaptions,allowOverlays,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
     if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds,task:request.task});
     setAiBusy(true);setAiMessages(m=>[...m,{role:'user',text:text||'Create an edit from my reference.'}]);setUpdate('AI is analyzing your project…');
     try{
@@ -269,7 +275,7 @@ export default function App() {
       }
       if(!operations.length)throw new Error(result.message||'The AI returned no timeline edits. Try asking it to cut, trim, rearrange, add a title, or apply a fade.');
       const snapshot={tracks,videos,images,audioFiles};
-      const next=applyAIPlan(tracks,mediaForPlan,{operations});
+      const next=applyAIPlan(tracks,mediaForPlan,{operations},undefined,{allowCaptions,allowOverlays,allowPrimaryVideo:task==='rough_cut'});
       setAiPassSnapshot(snapshot);
       applyTracks(next);
       const firstVideo=sortClips(next[0]?.clips||[]).find(clip=>clip.kind==='video');
