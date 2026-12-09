@@ -441,3 +441,41 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .timeline{flex-basis:215px;height:215px;min-height:200px}
   .inspector-panel{bottom:245px}
 }
+
+
+/* 0.6.24 — structural editing-room layout: command bar + dual source/program monitors. */
+.editor-menu-bar{height:34px;min-height:34px;display:flex;align-items:center;gap:18px;padding:0 14px;background:#202328;border-bottom:1px solid #090a0c;color:#d7dbe0}
+.editor-menu-brand{font-size:10px;font-weight:750;letter-spacing:1.1px;white-space:nowrap}
+.editor-menu-brand span{margin-left:10px;color:#89919a;font-size:8px;font-weight:500;letter-spacing:1px}
+.editor-menu-actions{display:flex;align-items:center;gap:4px}
+.editor-menu-actions button{height:23px;padding:3px 9px;border:1px solid #454b53;border-radius:2px;background:#2d3137;color:#d6d9dd;font-size:9px}
+.editor-menu-actions button:hover:not(:disabled){border-color:#c18e3f;color:#f0c477}
+.editor-menu-actions button:disabled{opacity:.35}
+.editor-menu-actions i{height:17px;width:1px;margin:0 4px;background:#4b5058}
+.editor-menu-project{margin-left:auto;color:#9299a2;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.monitor-deck{flex:1 1 auto;min-height:140px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px;padding:8px 306px 8px 10px;overflow:hidden}
+.source-monitor,.program-monitor{min-width:0;min-height:0;display:flex;flex-direction:column;background:#090a0c;border:1px solid #353a41;box-shadow:0 1px 4px #0008;overflow:hidden}
+.monitor-label{height:27px;min-height:27px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px;background:#25292e;border-bottom:1px solid #111317}
+.monitor-label b{font-size:8px;letter-spacing:1.1px;color:#e1e4e8}
+.monitor-label span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8px;color:#9098a1}
+.source-monitor>video,.source-monitor>img{display:block;flex:1;min-height:0;width:100%;height:100%;object-fit:contain;background:#050506}
+.source-empty,.source-audio{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#aeb4bc;background:radial-gradient(ellipse at center,#1c2026,#08090b 70%)}
+.source-empty b,.source-audio b{font-size:10px}
+.source-empty span{font-size:8px;color:#858c95}
+.source-audio audio{width:90%;max-width:260px}
+.source-actions{height:30px;min-height:30px;display:flex;justify-content:center;gap:5px;padding:3px;background:#202328;border-top:1px solid #353a41}
+.source-actions button{padding:3px 8px;border:1px solid #484e56;border-radius:2px;background:#30353b;color:#dce0e4;font-size:8px}
+.source-actions button:disabled{opacity:.35}
+.source-actions button:hover:not(:disabled){border-color:#c18e3f;color:#f0c477}
+.program-monitor>.preview{flex:1!important;width:auto!important;max-width:none!important;min-height:0!important;margin:0!important;border:0!important;box-shadow:none!important;border-radius:0!important}
+.program-monitor>.preview.shorts-preview{width:auto!important;max-width:100%!important;margin:0 auto!important}
+.inspector-panel{top:42px!important;bottom:320px!important;right:10px!important}
+.center-panel{display:flex;flex-direction:column}
+.center-panel>.monitor-deck{order:1}
+.center-panel>.transport{order:2}
+.center-panel>.edit-tool-dock{order:3}
+.center-panel>.timeline{order:4;flex-basis:275px;height:275px}
+@media(max-width:1200px){.monitor-deck{padding-right:266px;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}}
+@media(max-width:950px){.monitor-deck{padding-right:232px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}.editor-menu-brand span{display:none}}
+@media(max-height:760px){.center-panel>.timeline{flex-basis:235px;height:235px}.inspector-panel{bottom:265px!important}}
+@media(max-width:700px){.monitor-deck{padding-right:8px;grid-template-columns:1fr}.source-monitor{display:none}.editor-menu-project{display:none}}
