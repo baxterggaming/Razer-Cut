@@ -200,7 +200,7 @@ export default {
       task: payload.task,
       prompt: payload.prompt.slice(0, 4000),
       aspectRatio: ['9:16', '1:1'].includes(payload.aspectRatio) ? payload.aspectRatio : '16:9',
-      targetDurationSeconds: Number.isFinite(Number(payload.targetDurationSeconds)) ? Math.max(10, Math.min(180, Number(payload.targetDurationSeconds))) : null,
+      targetDurationSeconds: payload.targetDurationSeconds !== null && payload.targetDurationSeconds !== undefined && Number.isFinite(Number(payload.targetDurationSeconds)) ? Math.max(10, Math.min(180, Number(payload.targetDurationSeconds))) : null,
       allowCaptions: payload.allowCaptions === true,
       allowOverlays: payload.allowOverlays === true,
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
