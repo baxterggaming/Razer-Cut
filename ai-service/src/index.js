@@ -16,13 +16,16 @@ function cors(request, env) {
   if (allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
-export function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
+export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions = {}) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
   }
   const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip", "fade", "trim_clip", "split_clip"]);
   const operations = plan.operations.slice(0, 100).filter(op => {
     if (!op || !allowed.has(op.type)) return false;
+    if (op.type === "caption" && permissions.allowCaptions !== true) return false;
+    if (op.type === "add_clip" && op.track === "overlay" && permissions.allowOverlays !== true) return false;
+    if (op.type === "add_clip" && op.track === "video" && permissions.allowPrimaryVideo !== true) return false;
     if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track); return Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
     if (op.type === "caption") return typeof op.text === "string" && op.text.trim().length > 0 && Number.isFinite(Number(op.timelineStart)) && Number.isFinite(Number(op.duration));
     if (op.type === "trim_clip") return typeof op.clipId === "string" && clipIds.has(op.clipId) && ["start", "end"].includes(op.edge) && Number.isFinite(Number(op.timelineTime)) && Number(op.timelineTime) >= 0;
@@ -203,7 +206,7 @@ export default {
     }
     try {
       const plan = parseModelText(modelResult);
-      const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById);
+      const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: payload.task === "rough_cut" });
       if (plan.operations.length > 0 && safePlan.operations.length === 0) {
         throw new Error("The AI suggested edits, but none matched valid clips or media in this project. Try a more specific instruction.");
       }
