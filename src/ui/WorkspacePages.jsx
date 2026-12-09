@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Aperture, AudioLines, Download, Film, Layers3, Plus, Scissors, Trash2 } from 'lucide-react';
 
-export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles=[],tracks=[],selectedClip,onSelectClip,onImportPhotos,onAddPhoto,onSplit,onTrimStart,onTrimEnd,onRippleDelete,onUpdateClip,onOpenPublish,onSetWorkspace,captionCount=0,onAddCaption,onImportSRT,onExportSRT,exportAspectRatio='16:9',onSetAspectRatio}) {
+export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles=[],tracks=[],selectedClip,onSelectClip,onImportPhotos,onAddPhoto,onSplit,onTrimStart,onTrimEnd,onRippleDelete,onUpdateClip,onOpenPublish,onSetWorkspace,captionCount=0,onAddCaption,onImportSRT,onExportSRT,exportAspectRatio='16:9',onSetAspectRatio,onApplyTransition}) {
   const [albumName,setAlbumName]=useState('My Album');
   const [albums,setAlbums]=useState([]);
   const [activeAlbum,setActiveAlbum]=useState('All Photos');
