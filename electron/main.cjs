@@ -7,6 +7,7 @@ const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { MAX_PROJECT_BYTES, validateProjectData } = require('./project.cjs');
 const { createUpdateState } = require('./update-state.cjs');
+const { fetchAssetWithRetry } = require('./asset-download.cjs');
 const updateState = createUpdateState();
 function sendUpdateStatus(next) {
   const state = updateState.set(next);
@@ -390,8 +391,7 @@ app.whenReady().then(()=>{
     const ext = path.extname(target.pathname).toLowerCase();
     const allowed = kind === 'video' ? ['.mp4', '.mov', '.webm'] : ['.png', '.jpg', '.jpeg', '.webp'];
     if (!allowed.includes(ext)) throw new Error('AI asset format is not supported.');
-    const response = await fetch(target, { signal: AbortSignal.timeout(60000), redirect: 'error' });
-    if (!response.ok) throw new Error('Could not download AI asset (' + response.status + ').');
+    const response = await fetchAssetWithRetry(target);
     const data = Buffer.from(await response.arrayBuffer());
     if (!data.length || data.length > 60 * 1024 * 1024) throw new Error('AI asset must be smaller than 60 MB.');
     const folder = path.join(app.getPath('videos'), 'Razer Cut', 'AI Assets');
