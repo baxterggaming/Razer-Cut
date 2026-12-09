@@ -102,3 +102,13 @@ test('AI trim and split reject points outside the clip', () => {
     { type: 'split_clip', clipId: 'clip-bounds', timelineTime: 7 }
   ] }), /inside the selected clip/);
 });
+
+
+test('AI cannot add captions or visual overlays without explicit permission', () => {
+  assert.throws(() => validateAIPlan({ operations: [
+    { type: 'caption', text: 'Unexpected title', timelineStart: 0, duration: 2 }
+  ] }, media), /did not ask for/);
+  assert.throws(() => validateAIPlan({ operations: [
+    { type: 'add_clip', mediaId: 'image-1', track: 'overlay', timelineStart: 0, sourceStart: 0, sourceEnd: 2 }
+  ] }, [{ id: 'image-1', kind: 'image', duration: 5 }]), /did not ask for/);
+});
