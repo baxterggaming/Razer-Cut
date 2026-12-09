@@ -202,12 +202,12 @@ export default {
       "You CAN fade audio clips using the same fade operation. Keep all fade durations within the clip's duration when known.",
       "For assistant_command, perform only the requested changes. Do not remove or move clips unless asked.",
       "Color values: brightness -1 to 1, contrast 0 to 2, saturation 0 to 3.",
-      "Do not claim unsupported cross-dissolves, wipes, keyframes or advanced effects. Captions, imported overlay clips, and simple fade-in/fade-out effects are supported and may be applied when requested.",
+      "Do not claim unsupported cross-dissolves, wipes, keyframes or advanced effects. Captions and overlays are permitted only when the request explicitly asks for them.",
       "Do not request or suggest B-roll unless the user explicitly asks for it.",
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
       "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
     ].join("\n");
-    const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "caption", text: "Exact user-provided title", timelineStart: 0, duration: 3, fontSize: 54, color: "#ffffff", backgroundColor: "#080b12", backgroundOpacity: 0.48, fontFamily: "Arial", bold: true, align: "center", positionY: 82, outline: 4 }, { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "trim_clip", clipId: "existing clip ID", edge: "start", timelineTime: 2 }, { type: "split_clip", clipId: "existing clip ID", timelineTime: 4 }, { type: "add_clip", mediaId: "existing media ID", track: "overlay", timelineStart: 0, sourceStart: 0, sourceEnd: 5, scale: 1, opacity: 1, x: 0, y: 0 } ], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
+    const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "trim_clip", clipId: "existing clip ID", edge: "start", timelineTime: 2 }, { type: "split_clip", clipId: "existing clip ID", timelineTime: 4 }, { type: "add_clip", mediaId: "existing video media ID", track: "video", timelineStart: 0, sourceStart: 0, sourceEnd: 5 } ], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;
     let visionFallback = false;
     try {
