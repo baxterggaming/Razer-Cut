@@ -52,6 +52,6 @@ test('does not retry permanent download errors', async () => {
 
 test('parses and caps Retry-After values', () => {
   assert.equal(retryAfterMs('2'), 2000);
-  assert.equal(retryAfterMs('60'), 8000);
+  assert.equal(retryAfterMs('60'), 30000);
   assert.equal(retryAfterMs(null), null);
 });
