@@ -70,3 +70,35 @@ test('AI can add a positioned semi-transparent visual overlay', () => {
   assert.equal(result[1].clips[0].x, 20);
   assert.equal(result[1].clips[0].y, -10);
 });
+
+test('AI can trim the start or end of an existing timeline clip', () => {
+  const base = tracks.map((track, i) => ({ ...track, clips: i === 0 ? [{ clipId: 'clip-trim', kind: 'video', start: 2, end: 12, timelineStart: 3, duration: 10 }] : [] }));
+  const result = applyAIPlan(base, media, { operations: [
+    { type: 'trim_clip', clipId: 'clip-trim', edge: 'start', timelineTime: 5 },
+    { type: 'trim_clip', clipId: 'clip-trim', edge: 'end', timelineTime: 11 }
+  ] });
+  assert.equal(result[0].clips[0].timelineStart, 5);
+  assert.equal(result[0].clips[0].duration, 6);
+  assert.equal(result[0].clips[0].start, 4);
+  assert.equal(result[0].clips[0].end, 10);
+});
+
+test('AI can split an existing video clip at the requested sequence time', () => {
+  const base = tracks.map((track, i) => ({ ...track, clips: i === 0 ? [{ clipId: 'clip-split', kind: 'video', start: 1, end: 11, timelineStart: 2, duration: 10 }] : [] }));
+  let id = 0;
+  const result = applyAIPlan(base, media, { operations: [
+    { type: 'split_clip', clipId: 'clip-split', timelineTime: 6 }
+  ] }, () => 'split-' + (++id));
+  assert.equal(result[0].clips.length, 2);
+  assert.deepEqual(result[0].clips.map(c => [c.timelineStart, c.duration, c.start, c.end]), [[2, 4, 1, 5], [6, 6, 5, 11]]);
+});
+
+test('AI trim and split reject points outside the clip', () => {
+  const base = tracks.map((track, i) => ({ ...track, clips: i === 0 ? [{ clipId: 'clip-bounds', kind: 'video', start: 0, end: 5, timelineStart: 2, duration: 5 }] : [] }));
+  assert.throws(() => applyAIPlan(base, media, { operations: [
+    { type: 'trim_clip', clipId: 'clip-bounds', edge: 'start', timelineTime: 2 }
+  ] }), /inside the selected clip/);
+  assert.throws(() => applyAIPlan(base, media, { operations: [
+    { type: 'split_clip', clipId: 'clip-bounds', timelineTime: 7 }
+  ] }), /inside the selected clip/);
+});
