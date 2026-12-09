@@ -242,8 +242,11 @@ export default function App() {
     const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
     const task=saved?.task??(mode==='AI Edit'&&!hasTimelineVideo?'rough_cut':'assistant_command');
-    const allowCaptions=/\b(captions?|subtitles?|titles?|text overlay|on[- ]screen text|lower thirds?|add (?:some )?text|put (?:some )?text|words on screen)\b/i.test(text);
-    const allowOverlays=/\b(b-?roll|overlays?|visual overlays?|image overlays?|video overlays?|add (?:an? )?(?:images?|pictures?|videos?)(?: overlay)?|insert (?:an? )?(?:images?|pictures?|videos?))\b/i.test(text);
+    const captionTarget=/\b(captions?|subtitles?|titles?|text overlay|on[- ]screen text|lower thirds?|words on screen)\b/i;
+    const overlayTarget=/\b(b-?roll|overlays?|images?|pictures?|video overlays?)\b/i;
+    const actionRequest=/\b(add|include|create|insert|put|show|display|write|generate|use)\b/i.test(text);
+    const allowCaptions=actionRequest&&captionTarget.test(text)&&!(/\b(no|not|don't|do not|without|remove|delete|avoid)\b.{0,30}?(captions?|subtitles?|titles?|text|lower thirds?)\b/i.test(text));
+    const allowOverlays=actionRequest&&overlayTarget.test(text)&&!(/\b(no|not|don't|do not|without|remove|delete|avoid)\b.{0,30}?(b-?roll|overlays?|images?|pictures?|videos?)\b/i.test(text));
     if(!text&&!referenceUrl.trim()){setUpdate('Describe the edit or add a reference link');return;}
     if(referenceUrl.trim()){
       let ref;try{ref=new URL(referenceUrl.trim());}catch{setUpdate('Enter a valid YouTube, TikTok, or Instagram reference URL');return;}
