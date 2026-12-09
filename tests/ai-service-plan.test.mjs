@@ -52,3 +52,24 @@ test('AI service rejects new primary timeline clips during assistant commands', 
   const result = validatePlan(plan, new Set(['video-1']), new Set(), media, { allowPrimaryVideo: false });
   assert.deepEqual(result.operations, []);
 });
+
+
+test('AI rough-cut segments are placed consecutively instead of trusting model timeline positions', () => {
+  const media = new Map([['video-1', { id: 'video-1', kind: 'video', duration: 20 }]]);
+  const plan = { message: 'Built a rough cut.', operations: [
+    { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 900, sourceStart: 0, sourceEnd: 4 },
+    { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 1800, sourceStart: 4, sourceEnd: 9 }
+  ], brollSuggestions: [] };
+  const result = validatePlan(plan, new Set(['video-1']), new Set(), media, { allowPrimaryVideo: true });
+  assert.deepEqual(result.operations.map(op => op.timelineStart), [0, 4]);
+});
+
+test('AI rough-cut rejects repeated source ranges from the same video', () => {
+  const media = new Map([['video-1', { id: 'video-1', kind: 'video', duration: 20 }]]);
+  const plan = { message: 'Repeated the same footage.', operations: [
+    { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 0, sourceStart: 0, sourceEnd: 8 },
+    { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 8, sourceStart: 4, sourceEnd: 12 }
+  ], brollSuggestions: [] };
+  const result = validatePlan(plan, new Set(['video-1']), new Set(), media, { allowPrimaryVideo: true });
+  assert.equal(result.operations.length, 1);
+});
