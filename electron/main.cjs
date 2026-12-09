@@ -16,7 +16,8 @@ function sendUpdateStatus(next) {
 }
 function getFfmpegPath() {
   const binary = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
-  const bundled = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'resources'), 'ffmpeg', process.platform + '-' + process.arch, binary);
+  const resourceRoot = app.isPackaged ? path.join(process.resourcesPath, 'resources') : path.join(__dirname, '..', 'resources');
+  const bundled = path.join(resourceRoot, 'ffmpeg', process.platform + '-' + process.arch, binary);
   if (fs.existsSync(bundled)) return bundled;
   if (!app.isPackaged) {
     const developmentBinary = require('ffmpeg-static');
