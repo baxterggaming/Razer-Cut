@@ -20,17 +20,21 @@ export function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
   }
-  const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip", "fade"]);
+  const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip", "fade", "trim_clip", "split_clip"]);
   const operations = plan.operations.slice(0, 100).filter(op => {
     if (!op || !allowed.has(op.type)) return false;
     if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track); return Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
     if (op.type === "caption") return typeof op.text === "string" && op.text.trim().length > 0 && Number.isFinite(Number(op.timelineStart)) && Number.isFinite(Number(op.duration));
+    if (op.type === "trim_clip") return typeof op.clipId === "string" && clipIds.has(op.clipId) && ["start", "end"].includes(op.edge) && Number.isFinite(Number(op.timelineTime)) && Number(op.timelineTime) >= 0;
+    if (op.type === "split_clip") return typeof op.clipId === "string" && clipIds.has(op.clipId) && Number.isFinite(Number(op.timelineTime)) && Number(op.timelineTime) >= 0;
     return typeof op.clipId === "string" && clipIds.has(op.clipId) && (op.type !== "fade" || (Number.isFinite(Number(op.fadeIn ?? 0)) && Number.isFinite(Number(op.fadeOut ?? 0)) && Number(op.fadeIn ?? 0) >= 0 && Number(op.fadeOut ?? 0) >= 0));
   }).map(op => {
     if (op.type === "color") return { type: "color", clipId: op.clipId, brightness: Math.max(-1, Math.min(1, Number(op.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(op.contrast) || 1)), saturation: Math.max(0, Math.min(3, Number(op.saturation) || 1)) };
     if (op.type === "move_clip") return { type: "move_clip", clipId: op.clipId, timelineStart: Math.max(0, Number(op.timelineStart) || 0) };
     if (op.type === "remove_clip") return { type: "remove_clip", clipId: op.clipId };
     if (op.type === "fade") return { type: "fade", clipId: op.clipId, fadeIn: Math.max(0, Math.min(10, Number(op.fadeIn) || 0)), fadeOut: Math.max(0, Math.min(10, Number(op.fadeOut) || 0)) };
+    if (op.type === "trim_clip") return { type: "trim_clip", clipId: op.clipId, edge: op.edge, timelineTime: Number(op.timelineTime) };
+    if (op.type === "split_clip") return { type: "split_clip", clipId: op.clipId, timelineTime: Number(op.timelineTime) };
     if (op.type === "caption") return {
       type: "caption", text: op.text.slice(0, 500),
       timelineStart: Math.max(0, Number(op.timelineStart) || 0),
@@ -157,7 +161,7 @@ export default {
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
       visualSamples: Array.isArray(payload.visualSamples) ? payload.visualSamples.slice(0, 16).map(sample => ({ mediaId: String(sample.mediaId || "").slice(0, 100), name: String(sample.name || "").slice(0, 120), timestamp: Number.isFinite(Number(sample.timestamp)) ? Number(sample.timestamp) : null })) : [],
       media: payload.media.slice(0, 80).map(item => ({ id: String(item.id).slice(0, 100), name: String(item.name).slice(0, 140), kind: String(item.kind).slice(0, 20), duration: Math.max(0, Math.min(7200, Number(item.duration) || 0)), width: Number(item.width) || 0, height: Number(item.height) || 0 })),
-      timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, color: clip.color || {}, fadeIn: Number(clip.fadeIn) || 0, fadeOut: Number(clip.fadeOut) || 0, volume: Number(clip.volume ?? 1) })) : [] }))
+      timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, mediaId: String(clip.mediaId || "").slice(0, 100), name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, speed: Number(clip.speed) || 1, color: clip.color || {}, fadeIn: Number(clip.fadeIn) || 0, fadeOut: Number(clip.fadeOut) || 0, volume: Number(clip.volume ?? 1) })) : [] }))
     };
     const mediaIds = new Set(safeProject.media.map(item => item.id));
     const safeMediaById = new Map(safeProject.media.map(item => [item.id, item]));
@@ -168,6 +172,8 @@ export default {
       "Return ONLY one JSON object with keys message, operations, brollSuggestions. No markdown fences or text outside JSON.",
       "Use only supplied media IDs and existing clip IDs. Never invent IDs, source durations or spoken dialogue.",
       "For rough_cut, create an editable sequence using add_clip. Use valid source ranges within known media durations; choose video for primary edit, overlay for visual media and audio for audio media.",
+      "For rough_cut, build a real sequence, not just a description: normally create 3-8 sequential video segments from supplied footage, with no accidental gaps or overlaps. Use different source ranges when the footage supports it; use sourceStart/sourceEnd to make cuts. Add an opening title only when the user supplied exact title wording.",
+      "For assistant_command, you may trim existing clips with trim_clip (edge start/end and absolute timelineTime in seconds) or split them with split_clip (absolute timelineTime in seconds). Use only existing clip IDs. Preserve the user's other edits and keep the sequence coherent.",
       "If there is no usable video, explain this and return no operations.",
       "You CAN create title cards and text overlays: use caption operations on the captions track. Only use exact wording supplied by the user or project; never invent transcripts or quotes. Style captions with fontSize, color, backgroundColor, backgroundOpacity, fontFamily, bold, align, positionY and outline.",
       "You CAN add imported visual overlays: use add_clip with track overlay, a supplied image/video mediaId, and a valid source range. Optional overlay controls are scale (0.1-2), opacity (0-1), x and y (-50 to 50).",
@@ -180,7 +186,7 @@ export default {
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
       "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
     ].join("\n");
-    const prompt = system + "\\n\\nPROJECT DATA (JSON):\\n" + JSON.stringify(safeProject) + "\\n\\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "caption", text: "Exact user-provided title", timelineStart: 0, duration: 3, fontSize: 54, color: "#ffffff", backgroundColor: "#080b12", backgroundOpacity: 0.48, fontFamily: "Arial", bold: true, align: "center", positionY: 82, outline: 4 }, { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "add_clip", mediaId: "existing media ID", track: "overlay", timelineStart: 0, sourceStart: 0, sourceEnd: 5, scale: 1, opacity: 1, x: 0, y: 0 } ], brollSuggestions: [] }) + "\\nOnly include operations that are valid for the supplied project.";
+    const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "caption", text: "Exact user-provided title", timelineStart: 0, duration: 3, fontSize: 54, color: "#ffffff", backgroundColor: "#080b12", backgroundOpacity: 0.48, fontFamily: "Arial", bold: true, align: "center", positionY: 82, outline: 4 }, { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "trim_clip", clipId: "existing clip ID", edge: "start", timelineTime: 2 }, { type: "split_clip", clipId: "existing clip ID", timelineTime: 4 }, { type: "add_clip", mediaId: "existing media ID", track: "overlay", timelineStart: 0, sourceStart: 0, sourceEnd: 5, scale: 1, opacity: 1, x: 0, y: 0 } ], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;
     let visionFallback = false;
     try {
@@ -188,7 +194,7 @@ export default {
       modelResult = modelOutput.result;
       visionFallback = modelOutput.visionFallback;
     } catch (error) {
-      const message = String(error?.message || error).replace(/[\\r\\n]+/g, " ").slice(0, 240);
+      const message = String(error?.message || error).replace(/[\\r\n]+/g, " ").slice(0, 240);
       console.error("Razer Cut AI model execution failed", { model: image ? "vision" : "text", message });
       if (/limit|quota|neuron|429|capacity|rate.?limit/i.test(message)) {
         return json({ error: "Razer Cut's free AI allowance or model capacity is temporarily unavailable. Please try again later; no paid fallback is enabled." }, 429, headers);
@@ -198,6 +204,9 @@ export default {
     try {
       const plan = parseModelText(modelResult);
       const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById);
+      if (plan.operations.length > 0 && safePlan.operations.length === 0) {
+        throw new Error("The AI suggested edits, but none matched valid clips or media in this project. Try a more specific instruction.");
+      }
       if (visionFallback) {
         safePlan.message = "Visual reference analysis was unavailable, so this edit uses your instructions and project metadata only. " + safePlan.message;
       }
