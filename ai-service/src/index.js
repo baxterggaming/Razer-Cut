@@ -36,6 +36,12 @@ export async function parseModelPlanWithRetry(env, prompt, initialResult) {
   }
 }
 
+export function normalizeTargetDuration(value) {
+  return value !== null && value !== undefined && Number.isFinite(Number(value))
+    ? Math.max(10, Math.min(180, Number(value)))
+    : null;
+}
+
 export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions = {}) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
@@ -200,7 +206,7 @@ export default {
       task: payload.task,
       prompt: payload.prompt.slice(0, 4000),
       aspectRatio: ['9:16', '1:1'].includes(payload.aspectRatio) ? payload.aspectRatio : '16:9',
-      targetDurationSeconds: payload.targetDurationSeconds !== null && payload.targetDurationSeconds !== undefined && Number.isFinite(Number(payload.targetDurationSeconds)) ? Math.max(10, Math.min(180, Number(payload.targetDurationSeconds))) : null,
+      targetDurationSeconds: normalizeTargetDuration(payload.targetDurationSeconds),
       allowCaptions: payload.allowCaptions === true,
       allowOverlays: payload.allowOverlays === true,
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
