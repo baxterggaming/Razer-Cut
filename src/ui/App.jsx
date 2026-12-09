@@ -243,8 +243,11 @@ export default function App() {
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
     const shortsMode=workspace==='Shorts'||exportAspectRatio==='9:16';
     const buildIntent=/\b(create|make|build|generate|turn|convert|rebuild|cut|edit|shorten|condense|highlight)\b[\s\S]{0,70}\b(video|shorts?|montage|highlights?|clip|vertical|9:16)\b|\b(video|shorts?|montage|highlights?|clip|vertical|9:16)\b[\s\S]{0,70}\b(create|make|build|generate|turn|convert|rebuild|cut|edit|shorten|condense|highlight)\b/i.test(text);
-    const task=saved?.task??(mode==='AI Edit'&&(!hasTimelineVideo||(shortsMode&&buildIntent))?'rough_cut':'assistant_command');
+    const task=saved?.task??((!hasTimelineVideo&&(mode==='AI Edit'||buildIntent))||(shortsMode&&buildIntent)?'rough_cut':'assistant_command');
     const aspectRatio=saved?.aspectRatio??(shortsMode?'9:16':exportAspectRatio);
+    const durationMatch=text.match(/\\b(\\d{1,3})\\s*(seconds?|secs?|s|minutes?|mins?|m)\\b/i);
+    const requestedDuration=durationMatch?Number(durationMatch[1])*(/^(m|min|mins|minute|minutes)$/i.test(durationMatch[2])?60:1):null;
+    const targetDurationSeconds=requestedDuration?Math.max(10,Math.min(180,requestedDuration)):(aspectRatio==='9:16'?45:null);
     const captionTarget=/\b(captions?|subtitles?|titles?|text overlay|on[- ]screen text|lower thirds?|words on screen)\b/i;
     const overlayTarget=/\b(b-?roll|overlays?|images?|pictures?|video overlays?)\b/i;
     const actionRequest=/\b(add|include|create|insert|put|show|display|write|generate|use)\b/i.test(text);
@@ -257,7 +260,7 @@ export default function App() {
     }
     if(referenceMediaIds.length>4){setUpdate('Choose no more than four reference files');return;}
     const allMedia=[...videos,...images,...audioFiles];
-    const request={task,prompt:text,aspectRatio,targetDurationSeconds:aspectRatio==='9:16'?45:null,allowCaptions,allowOverlays,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
+    const request={task,prompt:text,aspectRatio,targetDurationSeconds,allowCaptions,allowOverlays,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
     if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds,task:request.task,aspectRatio:request.aspectRatio});
     setAiBusy(true);setAiMessages(m=>[...m,{role:'user',text:text||'Create an edit from my reference.'}]);setUpdate('AI is analyzing your project…');
     try{
@@ -282,7 +285,7 @@ export default function App() {
       }
       if(!operations.length)throw new Error(result.message||'The AI returned no timeline edits. Try asking it to cut, trim, rearrange, add a title, or apply a fade.');
       const snapshot={tracks,videos,images,audioFiles};
-      const baseTracks=task==='rough_cut'&&tracks[0]?.clips?.length?tracks.map((track,index)=>index===0?{...track,clips:[]}:track):tracks;
+      const baseTracks=task==='rough_cut'?tracks.map(track=>({...track,clips:[]})):tracks;
       const next=applyAIPlan(baseTracks,mediaForPlan,{operations},undefined,{allowCaptions,allowOverlays,allowPrimaryVideo:task==='rough_cut'});
       if(task==='rough_cut'&&aspectRatio==='9:16')setExportAspectRatio('9:16');
       setAiPassSnapshot(snapshot);
