@@ -66,9 +66,11 @@ export default function App() {
   function startSequencePlayback(){
     const videos=sortClips(tracks[0]?.clips||[]).filter(c=>c.kind==='video');
     const current=findVideoAtTime(tracks,playhead);
-    const next=current||videos.find(c=>timelineStart(c)>=playhead)||videos[0];
+    const upcoming=videos.find(c=>timelineStart(c)>=playhead);
+    const next=current||upcoming||videos[0];
     if(!next){setUpdate('Add video clips to the timeline to play the sequence');return;}
-    setSelectedClip(next);setPlayhead(Math.max(playhead,timelineStart(next)));setPlaying(true);
+    const startTime=current?playhead:upcoming?Math.max(playhead,timelineStart(upcoming)):timelineStart(next);
+    setSelectedClip(next);setPlayhead(startTime);setPlaying(true);
   }
   useEffect(()=>{
     if(!playing||selectedClip?.kind!=='video')return;
