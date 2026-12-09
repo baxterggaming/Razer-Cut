@@ -1,3 +1,5 @@
+import { splitClipAtTime, trimClipAtTime } from './timeline.mjs';
+
 const TRACK_INDEX = { video: 0, overlay: 1, audio: 2, captions: 3 };
 
 export function validateAIPlan(plan, mediaItems = []) {
@@ -5,7 +7,7 @@ export function validateAIPlan(plan, mediaItems = []) {
     throw new Error('The AI service returned an invalid edit plan.');
   }
   const mediaIds = new Set(mediaItems.map(item => item.id));
-  const allowed = new Set(['add_clip', 'caption', 'move_clip', 'color', 'remove_clip', 'fade']);
+  const allowed = new Set(['add_clip', 'caption', 'move_clip', 'color', 'remove_clip', 'fade', 'trim_clip', 'split_clip']);
   for (const op of plan.operations) {
     if (!op || !allowed.has(op.type)) throw new Error('The AI plan contains an unsupported edit operation.');
     if (op.type === 'add_clip') {
@@ -19,6 +21,9 @@ export function validateAIPlan(plan, mediaItems = []) {
       if (!Number.isFinite(Number(op.sourceStart ?? 0)) || Number(op.sourceStart ?? 0) < 0) throw new Error('The AI plan contains an invalid source start.');
       if (!Number.isFinite(Number(op.sourceEnd)) || Number(op.sourceEnd) <= Number(op.sourceStart ?? 0)) throw new Error('The AI plan contains an invalid clip duration.');
       if (Number(sourceMedia?.duration) > 0 && Number(op.sourceEnd) > Number(sourceMedia.duration)) throw new Error('The AI plan extends beyond the source media duration.');
+    }
+    if (['trim_clip', 'split_clip'].includes(op.type) && (typeof op.clipId !== 'string' || !Number.isFinite(Number(op.timelineTime)) || Number(op.timelineTime) < 0 || (op.type === 'trim_clip' && !['start', 'end'].includes(op.edge)))) {
+      throw new Error('The AI plan contains an invalid trim or split operation.');
     }
     if (op.type === 'fade' && (typeof op.clipId !== 'string' || !Number.isFinite(Number(op.fadeIn ?? 0)) || !Number.isFinite(Number(op.fadeOut ?? 0)) || Number(op.fadeIn ?? 0) < 0 || Number(op.fadeOut ?? 0) < 0 || Number(op.fadeIn ?? 0) > 10 || Number(op.fadeOut ?? 0) > 10)) {
       throw new Error('The AI plan contains invalid fade transition durations.');
@@ -90,6 +95,17 @@ export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => cryp
         if (op.type === 'remove_clip') track.clips.splice(index, 1);
         if (op.type === 'move_clip') {
           track.clips[index] = { ...track.clips[index], timelineStart: Number(op.timelineStart), at: Number(op.timelineStart) };
+          track.clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
+        }
+        if (op.type === 'trim_clip') {
+          const updated = trimClipAtTime(track.clips[index], Number(op.timelineTime), op.edge);
+          if (!updated) throw new Error('The AI trim point must be inside the selected clip.');
+          track.clips[index] = updated;
+        }
+        if (op.type === 'split_clip') {
+          const parts = splitClipAtTime(track.clips[index], Number(op.timelineTime), makeId);
+          if (!parts) throw new Error('The AI split point must be inside the selected clip.');
+          track.clips.splice(index, 1, ...parts);
           track.clips.sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0));
         }
         if (op.type === 'fade') {
