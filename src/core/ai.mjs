@@ -2,7 +2,7 @@ import { splitClipAtTime, trimClipAtTime } from './timeline.mjs';
 
 const TRACK_INDEX = { video: 0, overlay: 1, audio: 2, captions: 3 };
 
-export function validateAIPlan(plan, mediaItems = [], permissions = {}) {
+export function validateAIPlan(plan, mediaItems = [], permissions = { allowPrimaryVideo: true, allowCaptions: false, allowOverlays: false }) {
   if (!plan || typeof plan !== 'object' || !Array.isArray(plan.operations)) {
     throw new Error('The AI service returned an invalid edit plan.');
   }
@@ -49,7 +49,7 @@ export function validateAIPlan(plan, mediaItems = [], permissions = {}) {
   return plan;
 }
 
-export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => crypto.randomUUID(), permissions = {}) {
+export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => crypto.randomUUID(), permissions = { allowPrimaryVideo: true, allowCaptions: false, allowOverlays: false }) {
   validateAIPlan(plan, mediaItems, permissions);
   const next = currentTracks.map(track => ({ ...track, clips: [...track.clips] }));
   const mediaById = new Map(mediaItems.map(item => [item.id, item]));
