@@ -47,6 +47,7 @@ export default function App() {
   const [version,setVersion]=useState('0.4.0'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[exportedFilePath,setExportedFilePath]=useState(''),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{const timer=setTimeout(()=>setShowLaunch(false),1450);return()=>clearTimeout(timer);},[]);
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
+  useEffect(()=>{window.razerCut?.getRecentProjects?.().then(list=>{if(Array.isArray(list)){setRecentProjects(list);try{localStorage.setItem('razerCut.recentProjects',JSON.stringify(list));}catch{}}}).catch(()=>{});},[]);
   useEffect(()=>{let active=true;window.razerCut?.recoverProject?.().then(result=>{if(!active||!result?.available||!result.project)return;const p=result.project;setVideos(p.videos||[]);setImages(p.images||[]);setAudioFiles(p.audioFiles||[]);setTracks(p.tracks||initialTracks);setProjectName('Recovered Project');setShowStart(false);setRecoveredAvailable(true);setUpdate('Recovered unsaved work from '+(result.savedAt?new Date(result.savedAt).toLocaleString():'the last session'));}).catch(()=>{}).finally(()=>{if(active)setRecoveryChecked(true);});return()=>{active=false;};},[]);
   useEffect(()=>{if(!recoveryChecked)return;const timer=setTimeout(()=>{window.razerCut?.autosaveProject?.({format:'RazerCutProject',version:1,videos,images,audioFiles,tracks}).catch(()=>{});},1500);return()=>clearTimeout(timer);},[recoveryChecked,videos,images,audioFiles,tracks]);
   async function importSRT(){
@@ -93,12 +94,16 @@ export default function App() {
     if(item.kind==='image')return {...item,duration:5};
     const element=document.createElement(item.kind==='audio'?'audio':'video');
     element.preload='metadata';element.src=item.url;
-    return new Promise(resolve=>{
-      const finish=()=>{const duration=Number.isFinite(element.duration)?element.duration:0;resolve({...item,duration,sourceDuration:duration,width:element.videoWidth||0,height:element.videoHeight||0});element.removeAttribute('src');element.load();};
-      element.onloadedmetadata=finish;element.onerror=()=>resolve({...item,duration:0});
+    return new Promise((resolve,reject)=>{
+      let settled=false;
+      const cleanup=()=>{element.removeAttribute('src');element.load();};
+      const finish=()=>{if(settled)return;settled=true;const duration=Number.isFinite(element.duration)?element.duration:0;cleanup();if(!(duration>0)){reject(new Error('Razer Cut could not read this media duration. Try re-importing the file.'));return;}resolve({...item,duration,sourceDuration:duration,width:element.videoWidth||0,height:element.videoHeight||0});};
+      const fail=()=>{if(settled)return;settled=true;cleanup();reject(new Error(item.kind==='video'?'The video preview could not be prepared. Try another video file.':'The audio file could not be read.'));};
+      element.onloadedmetadata=finish;element.onerror=fail;
+      window.setTimeout(()=>{if(!settled)fail();},30000);
     });
   }
-  async function importMedia(kind){const files=await window.razerCut?.pickMedia?.(kind);if(!files?.length)return;const enriched=await Promise.all(files.map(inspectMedia));if(kind==='video')setVideos(v=>[...v,...enriched]);else if(kind==='audio')setAudioFiles(v=>[...v,...enriched]);else setImages(v=>[...v,...enriched]);}
+  async function importMedia(kind){try{setUpdate(kind==='video'?'Preparing video previews…':'Importing media…');const files=await window.razerCut?.pickMedia?.(kind);if(!files?.length)return;const enriched=await Promise.all(files.map(inspectMedia));if(kind==='video')setVideos(v=>[...v,...enriched]);else if(kind==='audio')setAudioFiles(v=>[...v,...enriched]);else setImages(v=>[...v,...enriched]);setUpdate('Imported '+enriched.length+' '+kind+(enriched.length===1?'':' files'));}catch(error){setUpdate('Import failed: '+(error?.message||'Could not read media'));}}
   function applyTracks(next){setHistory(h=>[...h.slice(-49),tracks]);setFuture([]);setTracks(next);}
   function undo(){if(!history.length)return;const previous=history[history.length-1];setFuture([...future,tracks].slice(-50));setTracks(previous);setHistory(history.slice(0,-1));const selected=previous.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Undo');}
   function redo(){if(!future.length)return;const next=future[future.length-1];setHistory([...history,tracks].slice(-50));setTracks(next);setFuture(future.slice(0,-1));const selected=next.flatMap(t=>t.clips).find(c=>c.clipId===selectedClip?.clipId);setSelectedClip(selected||null);setUpdate('Redo');}
@@ -224,11 +229,11 @@ export default function App() {
     }
     return '';
   }
-  async function saveProject(){try{const payload={format:'RazerCutProject',version:1,videos,images,audioFiles,tracks};const result=await window.razerCut?.saveProject?.(payload,projectPath);if(result?.canceled)return;setProjectPath(result.filePath);setProjectName(result.name);const thumbnail=await createProjectThumbnail();setRecentProjects(old=>{const previous=old.find(p=>p.path===result.filePath);const next=[{name:result.name,path:result.filePath,savedAt:Date.now(),thumbnail:thumbnail||previous?.thumbnail||''},...old.filter(p=>p.path!==result.filePath)].slice(0,24);localStorage.setItem('razerCut.recentProjects',JSON.stringify(next));return next;});setUpdate('Project saved');}catch(error){setUpdate('Save failed: '+(error?.message||'Unknown error'));}}
+  async function saveProject(){try{const payload={format:'RazerCutProject',version:1,videos,images,audioFiles,tracks};const result=await window.razerCut?.saveProject?.(payload,projectPath);if(result?.canceled)return;setProjectPath(result.filePath);setProjectName(result.name);const thumbnail=await createProjectThumbnail();setRecentProjects(old=>{const previous=old.find(p=>p.path===result.filePath);const next=[{name:result.name,path:result.filePath,savedAt:Date.now(),thumbnail:thumbnail||previous?.thumbnail||''},...old.filter(p=>p.path!==result.filePath)].slice(0,24);try{localStorage.setItem('razerCut.recentProjects',JSON.stringify(next));}catch{}return next;});setUpdate('Project saved');}catch(error){setUpdate('Save failed: '+(error?.message||'Unknown error'));}}
   function rememberProject(result){setRecentProjects(old=>{const next=[{name:result.name,path:result.filePath,savedAt:Date.now()},...old.filter(p=>p.path!==result.filePath)].slice(0,12);localStorage.setItem('razerCut.recentProjects',JSON.stringify(next));return next;});}
   function applyOpenedProject(result){const p=result.project||{};setVideos(p.videos||[]);setImages(p.images||[]);setAudioFiles(p.audioFiles||[]);setTracks(p.tracks||initialTracks);setHistory([]);setFuture([]);setSelectedClip(null);setPlaying(false);setPlayhead(0);setProjectPath(result.filePath);setProjectName(result.name);rememberProject(result);setScreen('workshop');setUpdate('Project opened');}
-  async function openProject(){try{const result=await window.razerCut?.openProject?.();if(!result||result.canceled)return;applyOpenedProject(result);}catch(error){setUpdate('Open failed: '+(error?.message||'Invalid project file'));}}
-  async function openRecentProject(filePath){try{const result=await window.razerCut?.openRecentProject?.(filePath);if(!result||result.canceled)return;applyOpenedProject(result);}catch(error){setUpdate('Could not open recent project: '+(error?.message||'The project may have moved or been deleted.'));setRecentProjects(old=>old.filter(p=>p.path!==filePath));}}
+  async function openProject(){setUpdate('Opening project and preparing video previews…');try{const result=await window.razerCut?.openProject?.();if(!result||result.canceled)return;applyOpenedProject(result);}catch(error){setUpdate('Open failed: '+(error?.message||'Invalid project file'));}}
+  async function openRecentProject(filePath){setUpdate('Opening project and preparing video previews…');try{const result=await window.razerCut?.openRecentProject?.(filePath);if(!result||result.canceled)return;applyOpenedProject(result);}catch(error){setUpdate('Could not open recent project: '+(error?.message||'The project may have moved or been deleted.'));setRecentProjects(old=>old.filter(p=>p.path!==filePath));}}
   async function exportTimeline(){const clips=sortClips(tracks[0].clips).map(c=>({id:c.id,start:c.start||0,end:c.end||0,timelineStart:timelineStart(c),color:c.color||{},fadeIn:c.fadeIn??0,fadeOut:c.fadeOut??0,speed:c.speed??1,rotation:c.rotation??0,cropZoom:c.cropZoom??1,flipH:!!c.flipH,flipV:!!c.flipV,sourceAudioVolume:c.sourceAudioVolume??1}));const audio=tracks.filter(t=>(t.name||'').startsWith('A')).flatMap(t=>t.clips.map(c=>({id:c.id,volume:c.volume??1,start:c.start||0,end:c.end||0,fadeIn:c.fadeIn??0,fadeOut:c.fadeOut??0,speed:c.speed??1,pan:c.pan??0,bass:c.bass??0,treble:c.treble??0,muted:!!c.muted,offsetMs:Math.max(0,Math.round(timelineStart(c)*1000))})));const overlays=[...tracks[1].clips.map(c=>({id:c.id,kind:c.kind,start:c.start||0,duration:clipDuration(c),timelineStart:timelineStart(c),scale:c.scale??1,opacity:c.opacity??1,x:c.x??0,y:c.y??0})),...tracks[3].clips.map(c=>({kind:'caption',text:c.text||c.name,duration:clipDuration(c),timelineStart:timelineStart(c),fontSize:c.fontSize??54,color:c.color??'#ffffff',backgroundColor:c.backgroundColor??'#080b12',backgroundOpacity:c.backgroundOpacity??0.48,fontFamily:c.fontFamily??'Arial',bold:c.bold!==false,align:c.align??'center',positionY:c.positionY??82,outline:c.outline??4}))];if(!clips.length){setUpdate('Add video clips before exporting');return;}setExporting(true);setExportProgress(0);setUpdate('Preparing MP4 export…');try{const result=await window.razerCut?.exportMp4?.(clips,audio,overlays,{resolution:exportResolution,quality:exportQuality,frameRate:exportFrameRate,aspectRatio:exportAspectRatio});if(result?.canceled)setUpdate('Export cancelled');else{setExportedFilePath(result.filePath||'');setUpdate('Export saved: '+result.filePath);}}catch(error){setUpdate('Export failed: '+(error?.message||'Unknown error'));}finally{setExporting(false);}}
   async function runAIEdit(overridePrompt=null, replay=false){
     const saved=replay?lastAIRequest:null;
@@ -237,6 +242,11 @@ export default function App() {
     const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
     const task=saved?.task??(mode==='AI Edit'&&!hasTimelineVideo?'rough_cut':'assistant_command');
+    const captionTarget=/\b(captions?|subtitles?|titles?|text overlay|on[- ]screen text|lower thirds?|words on screen)\b/i;
+    const overlayTarget=/\b(b-?roll|overlays?|images?|pictures?|video overlays?)\b/i;
+    const actionRequest=/\b(add|include|create|insert|put|show|display|write|generate|use)\b/i.test(text);
+    const allowCaptions=actionRequest&&captionTarget.test(text)&&!(/\b(no|not|don't|do not|without|remove|delete|avoid)\b.{0,30}?(captions?|subtitles?|titles?|text|lower thirds?)\b/i.test(text));
+    const allowOverlays=actionRequest&&overlayTarget.test(text)&&!(/\b(no|not|don't|do not|without|remove|delete|avoid)\b.{0,30}?(b-?roll|overlays?|images?|pictures?|videos?)\b/i.test(text));
     if(!text&&!referenceUrl.trim()){setUpdate('Describe the edit or add a reference link');return;}
     if(referenceUrl.trim()){
       let ref;try{ref=new URL(referenceUrl.trim());}catch{setUpdate('Enter a valid YouTube, TikTok, or Instagram reference URL');return;}
@@ -244,7 +254,7 @@ export default function App() {
     }
     if(referenceMediaIds.length>4){setUpdate('Choose no more than four reference files');return;}
     const allMedia=[...videos,...images,...audioFiles];
-    const request={task,prompt:text,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
+    const request={task,prompt:text,allowCaptions,allowOverlays,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
     if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds,task:request.task});
     setAiBusy(true);setAiMessages(m=>[...m,{role:'user',text:text||'Create an edit from my reference.'}]);setUpdate('AI is analyzing your project…');
     try{
@@ -269,7 +279,7 @@ export default function App() {
       }
       if(!operations.length)throw new Error(result.message||'The AI returned no timeline edits. Try asking it to cut, trim, rearrange, add a title, or apply a fade.');
       const snapshot={tracks,videos,images,audioFiles};
-      const next=applyAIPlan(tracks,mediaForPlan,{operations});
+      const next=applyAIPlan(tracks,mediaForPlan,{operations},undefined,{allowCaptions,allowOverlays,allowPrimaryVideo:task==='rough_cut'});
       setAiPassSnapshot(snapshot);
       applyTracks(next);
       const firstVideo=sortClips(next[0]?.clips||[]).find(clip=>clip.kind==='video');

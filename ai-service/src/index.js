@@ -16,19 +16,37 @@ function cors(request, env) {
   if (allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
-export function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
+export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions = {}) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
   }
   const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip", "fade", "trim_clip", "split_clip"]);
+  const usedSourceRanges = new Map();
   const operations = plan.operations.slice(0, 100).filter(op => {
     if (!op || !allowed.has(op.type)) return false;
-    if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track); return Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
+    if (op.type === "caption" && permissions.allowCaptions !== true) return false;
+    if (op.type === "add_clip" && op.track === "overlay" && permissions.allowOverlays !== true) return false;
+    if (op.type === "add_clip" && op.track === "video" && permissions.allowPrimaryVideo !== true) return false;
+    if (op.type === "add_clip") {
+      const media = safeMediaById.get(op.mediaId);
+      const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track);
+      const valid = Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration;
+      if (!valid || (op.track === "video" && permissions.allowPrimaryVideo !== true)) return false;
+      if (op.track === "video") {
+        const ranges = usedSourceRanges.get(op.mediaId) || [];
+        const start = Number(op.sourceStart), end = Number(op.sourceEnd);
+        if (ranges.some(range => start < range.end - 0.05 && end > range.start + 0.05)) return false;
+        ranges.push({ start, end }); usedSourceRanges.set(op.mediaId, ranges);
+      }
+      return true;
+    }
     if (op.type === "caption") return typeof op.text === "string" && op.text.trim().length > 0 && Number.isFinite(Number(op.timelineStart)) && Number.isFinite(Number(op.duration));
     if (op.type === "trim_clip") return typeof op.clipId === "string" && clipIds.has(op.clipId) && ["start", "end"].includes(op.edge) && Number.isFinite(Number(op.timelineTime)) && Number(op.timelineTime) >= 0;
     if (op.type === "split_clip") return typeof op.clipId === "string" && clipIds.has(op.clipId) && Number.isFinite(Number(op.timelineTime)) && Number(op.timelineTime) >= 0;
     return typeof op.clipId === "string" && clipIds.has(op.clipId) && (op.type !== "fade" || (Number.isFinite(Number(op.fadeIn ?? 0)) && Number.isFinite(Number(op.fadeOut ?? 0)) && Number(op.fadeIn ?? 0) >= 0 && Number(op.fadeOut ?? 0) >= 0));
-  }).map(op => {
+  });
+  let primaryVideoCursor = 0;
+  const normalizedOperations = operations.map(op => {
     if (op.type === "color") return { type: "color", clipId: op.clipId, brightness: Math.max(-1, Math.min(1, Number(op.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(op.contrast) || 1)), saturation: Math.max(0, Math.min(3, Number(op.saturation) || 1)) };
     if (op.type === "move_clip") return { type: "move_clip", clipId: op.clipId, timelineStart: Math.max(0, Number(op.timelineStart) || 0) };
     if (op.type === "remove_clip") return { type: "remove_clip", clipId: op.clipId };
@@ -48,17 +66,20 @@ export function validatePlan(plan, mediaIds, clipIds, safeMediaById) {
       positionY: Math.max(8, Math.min(90, Number(op.positionY) || 82)),
       outline: Math.max(0, Math.min(12, Number(op.outline) || 4))
     };
+    const sourceStart = Math.max(0, Number(op.sourceStart) || 0);
+    const sourceEnd = Number(op.sourceEnd);
+    const timelineStart = op.track === "video" && permissions.allowPrimaryVideo === true ? primaryVideoCursor : Math.max(0, Number(op.timelineStart) || 0);
+    if (op.track === "video" && permissions.allowPrimaryVideo === true) primaryVideoCursor += sourceEnd - sourceStart;
     return {
-      type: "add_clip", mediaId: op.mediaId, track: op.track,
-      timelineStart: Math.max(0, Number(op.timelineStart) || 0),
-      sourceStart: Math.max(0, Number(op.sourceStart) || 0), sourceEnd: Number(op.sourceEnd),
+      type: "add_clip", mediaId: op.mediaId, track: op.track, timelineStart,
+      sourceStart, sourceEnd,
       scale: Math.max(0.1, Math.min(2, Number(op.scale) || 1)),
       opacity: Math.max(0, Math.min(1, Number(op.opacity ?? 1))),
       x: Math.max(-50, Math.min(50, Number(op.x) || 0)),
       y: Math.max(-50, Math.min(50, Number(op.y) || 0))
     };
   });
-  return { message: plan.message.slice(0, 2000), operations, brollSuggestions: plan.brollSuggestions.filter(x => typeof x === "string").slice(0, 8).map(x => x.slice(0, 180)) };
+  return { message: plan.message.slice(0, 2000), operations: normalizedOperations, brollSuggestions: plan.brollSuggestions.filter(x => typeof x === "string").slice(0, 8).map(x => x.slice(0, 180)) };
 }
 
 async function findCommonsAssets(suggestions, timeline) {
@@ -158,6 +179,8 @@ export default {
     const safeProject = {
       task: payload.task,
       prompt: payload.prompt.slice(0, 4000),
+      allowCaptions: payload.allowCaptions === true,
+      allowOverlays: payload.allowOverlays === true,
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
       visualSamples: Array.isArray(payload.visualSamples) ? payload.visualSamples.slice(0, 16).map(sample => ({ mediaId: String(sample.mediaId || "").slice(0, 100), name: String(sample.name || "").slice(0, 120), timestamp: Number.isFinite(Number(sample.timestamp)) ? Number(sample.timestamp) : null })) : [],
       media: payload.media.slice(0, 80).map(item => ({ id: String(item.id).slice(0, 100), name: String(item.name).slice(0, 140), kind: String(item.kind).slice(0, 20), duration: Math.max(0, Math.min(7200, Number(item.duration) || 0)), width: Number(item.width) || 0, height: Number(item.height) || 0 })),
@@ -175,18 +198,18 @@ export default {
       "For rough_cut, build a real sequence from supplied video: normally create 3-8 sequential video segments with no accidental gaps or overlaps. Do not add text or visuals just to decorate the edit.",
       "For assistant_command, you may trim existing clips with trim_clip (edge start/end and absolute timelineTime in seconds) or split them with split_clip (absolute timelineTime in seconds). Use only existing clip IDs. Preserve the user's other edits and keep the sequence coherent.",
       "If there is no usable video, explain this and return no operations.",
-      "Only create captions or text overlays when the user explicitly requests on-screen text. Never invent titles, labels, captions, subtitles, quotes or transcripts.",
-      "Only add image or video overlays when the user explicitly requests an overlay. Never add unrelated images, stock imagery or decorative visuals.",
+      "Only create captions or text overlays when PROJECT DATA allowCaptions is true. Never invent titles, labels, captions, subtitles, quotes or transcripts.",
+      "Only add image or video overlays when PROJECT DATA allowOverlays is true. Never add unrelated images, stock imagery or decorative visuals.",
       "You CAN apply simple fade transitions: use fade on existing clips with fadeIn and/or fadeOut seconds (0-10). A fade is to/from black; do not claim cross-dissolves, wipes, motion transitions, keyframes or other unsupported effects.",
       "You CAN fade audio clips using the same fade operation. Keep all fade durations within the clip's duration when known.",
       "For assistant_command, perform only the requested changes. Do not remove or move clips unless asked.",
       "Color values: brightness -1 to 1, contrast 0 to 2, saturation 0 to 3.",
-      "Do not claim unsupported cross-dissolves, wipes, keyframes or advanced effects. Captions, imported overlay clips, and simple fade-in/fade-out effects are supported and may be applied when requested.",
+      "Do not claim unsupported cross-dissolves, wipes, keyframes or advanced effects. Captions and overlays are permitted only when the request explicitly asks for them.",
       "Do not request or suggest B-roll unless the user explicitly asks for it.",
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
       "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
     ].join("\n");
-    const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "caption", text: "Exact user-provided title", timelineStart: 0, duration: 3, fontSize: 54, color: "#ffffff", backgroundColor: "#080b12", backgroundOpacity: 0.48, fontFamily: "Arial", bold: true, align: "center", positionY: 82, outline: 4 }, { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "trim_clip", clipId: "existing clip ID", edge: "start", timelineTime: 2 }, { type: "split_clip", clipId: "existing clip ID", timelineTime: 4 }, { type: "add_clip", mediaId: "existing media ID", track: "overlay", timelineStart: 0, sourceStart: 0, sourceEnd: 5, scale: 1, opacity: 1, x: 0, y: 0 } ], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
+    const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "trim_clip", clipId: "existing clip ID", edge: "start", timelineTime: 2 }, { type: "split_clip", clipId: "existing clip ID", timelineTime: 4 }, { type: "add_clip", mediaId: "existing video media ID", track: "video", timelineStart: 0, sourceStart: 0, sourceEnd: 5 } ], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;
     let visionFallback = false;
     try {
@@ -203,7 +226,7 @@ export default {
     }
     try {
       const plan = parseModelText(modelResult);
-      const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById);
+      const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: payload.task === "rough_cut" });
       if (plan.operations.length > 0 && safePlan.operations.length === 0) {
         throw new Error("The AI suggested edits, but none matched valid clips or media in this project. Try a more specific instruction.");
       }
