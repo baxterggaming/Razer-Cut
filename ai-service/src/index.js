@@ -1,5 +1,6 @@
 import { parseModelText } from "./parse-model-text.mjs";
 import { runEditModel } from "./run-edit-model.mjs";
+import { TEXT_MODEL, createModelInput } from "./model-input.mjs";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_REQUEST_BYTES = 18 * 1024 * 1024;
@@ -16,6 +17,25 @@ function cors(request, env) {
   if (allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
+
+export async function parseModelPlanWithRetry(env, prompt, initialResult) {
+  const readPlan = result => {
+    const plan = parseModelText(result);
+    if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
+      throw new Error("The AI model returned an incomplete edit plan.");
+    }
+    return plan;
+  };
+  try {
+    return readPlan(initialResult);
+  } catch (firstError) {
+    if (!env?.AI?.run) throw firstError;
+    const retryPrompt = prompt + "\\n\\nSTRICT JSON RETRY: Your previous response was not a valid complete edit plan. Return exactly one JSON object with string message, array operations, and array brollSuggestions. No markdown, no explanation outside JSON. Make concrete timeline edits that satisfy the user's request using only supplied IDs.";
+    const retryResult = await env.AI.run(TEXT_MODEL, createModelInput(retryPrompt, null, TEXT_MODEL));
+    return readPlan(retryResult);
+  }
+}
+
 export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions = {}) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
@@ -230,7 +250,7 @@ export default {
       return json({ error: "AI model request failed: " + message }, 502, headers);
     }
     try {
-      const plan = parseModelText(modelResult);
+      const plan = await parseModelPlanWithRetry(env, prompt, modelResult);
       const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: payload.task === "rough_cut" });
       if (plan.operations.length > 0 && safePlan.operations.length === 0) {
         throw new Error("The AI suggested edits, but none matched valid clips or media in this project. Try a more specific instruction.");
