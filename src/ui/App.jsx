@@ -241,8 +241,8 @@ export default function App() {
     const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
     const task=saved?.task??(mode==='AI Edit'&&!hasTimelineVideo?'rough_cut':'assistant_command');
-    const allowCaptions=/\b(captions?|subtitles?|title card|text overlay|on[- ]screen text|lower thirds?)\b/i.test(text);
-    const allowOverlays=/\b(b-?roll|visual overlay|image overlay|video overlay|add (?:an? )?(?:image|picture|video)(?: overlay)?|insert (?:an? )?(?:image|picture|video))\b/i.test(text);
+    const allowCaptions=/\b(captions?|subtitles?|titles?|text overlay|on[- ]screen text|lower thirds?|add (?:some )?text|put (?:some )?text|words on screen)\b/i.test(text);
+    const allowOverlays=/\b(b-?roll|overlays?|visual overlays?|image overlays?|video overlays?|add (?:an? )?(?:images?|pictures?|videos?)(?: overlay)?|insert (?:an? )?(?:images?|pictures?|videos?))\b/i.test(text);
     if(!text&&!referenceUrl.trim()){setUpdate('Describe the edit or add a reference link');return;}
     if(referenceUrl.trim()){
       let ref;try{ref=new URL(referenceUrl.trim());}catch{setUpdate('Enter a valid YouTube, TikTok, or Instagram reference URL');return;}
