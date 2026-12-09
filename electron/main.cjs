@@ -71,7 +71,7 @@ app.whenReady().then(()=>{
     let start=0,end=Math.max(0,stat.size-1),status=200;
     const range=request.headers.get('range');
     if(range){
-      const match=range.match(/^bytes=(\\d*)-(\\d*)$/);
+      const match=range.match(/^bytes=(\d*)-(\d*)$/);
       if(!match)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+stat.size}});
       if(match[1]===''&&match[2]==='')return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+stat.size}});
       if(match[1]===''){const suffix=Math.max(0,Number(match[2])||0);start=Math.max(0,stat.size-suffix);}
