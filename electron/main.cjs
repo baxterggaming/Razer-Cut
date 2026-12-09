@@ -1,10 +1,10 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
+const { Readable } = require('node:stream');
 const { MAX_PROJECT_BYTES, validateProjectData } = require('./project.cjs');
 const { createUpdateState } = require('./update-state.cjs');
 const { fetchAssetWithRetry } = require('./asset-download.cjs');
@@ -59,7 +59,32 @@ function runFfmpeg(args, onSpawn = null) {
   });
 }
 app.whenReady().then(()=>{
-  protocol.handle('rcmedia',request=>{const id=new URL(request.url).hostname;const file=previewFiles.get(id)||mediaFiles.get(id);if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});return net.fetch(pathToFileURL(file).toString());});
+  protocol.handle('rcmedia',request=>{
+    const id=new URL(request.url).hostname;
+    const file=previewFiles.get(id)||mediaFiles.get(id);
+    if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});
+    const stat=fs.statSync(file);
+    const ext=path.extname(file).toLowerCase();
+    const contentType=({'.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.mp3':'audio/mpeg','.wav':'audio/wav','.m4a':'audio/mp4','.aac':'audio/aac','.flac':'audio/flac','.ogg':'audio/ogg','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.bmp':'image/bmp'})[ext]||'application/octet-stream';
+    const headers={'Accept-Ranges':'bytes','Content-Type':contentType,'Cache-Control':'no-cache'};
+    if(request.method==='HEAD'){headers['Content-Length']=String(stat.size);return new Response(null,{status:200,headers});}
+    let start=0,end=Math.max(0,stat.size-1),status=200;
+    const range=request.headers.get('range');
+    if(range){
+      const match=range.match(/^bytes=(\\d*)-(\\d*)$/);
+      if(!match)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+stat.size}});
+      if(match[1]===''&&match[2]==='')return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+stat.size}});
+      if(match[1]===''){const suffix=Math.max(0,Number(match[2])||0);start=Math.max(0,stat.size-suffix);}
+      else start=Number(match[1]);
+      if(match[2]!==''&&match[1]!=='')end=Math.min(end,Number(match[2]));
+      if(start>=stat.size||end<start)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+stat.size}});
+      status=206;
+      headers['Content-Range']='bytes '+start+'-'+end+'/'+stat.size;
+    }
+    headers['Content-Length']=String(end-start+1);
+    const stream=fs.createReadStream(file,{start,end});
+    return new Response(Readable.toWeb(stream),{status,headers});
+  });
   async function prepareVideoPreview(id,file){
     const stat=await fs.promises.stat(file);
     const key=require('node:crypto').createHash('sha256').update(file+'|'+stat.size+'|'+stat.mtimeMs).digest('hex');
