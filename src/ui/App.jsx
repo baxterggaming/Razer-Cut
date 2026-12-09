@@ -282,7 +282,7 @@ export default function App() {
       const snapshot={tracks,videos,images,audioFiles};
       const baseTracks=task==='rough_cut'?tracks.map(track=>({...track,clips:[]})):tracks;
       const next=applyAIPlan(baseTracks,mediaForPlan,{operations},undefined,{allowCaptions,allowOverlays,allowPrimaryVideo:task==='rough_cut'});
-      if(task==='rough_cut'&&aspectRatio==='9:16')setExportAspectRatio('9:16');
+      if(task==='rough_cut'&&aspectRatio==='9:16'){setExportAspectRatio('9:16');setWorkspace('Shorts');}
       setAiPassSnapshot(snapshot);
       applyTracks(next);
       const firstVideo=sortClips(next[0]?.clips||[]).find(clip=>clip.kind==='video');
