@@ -234,7 +234,7 @@ export default function App() {
     const saved=replay?lastAIRequest:null;
     const text=String(overridePrompt??saved?.prompt??prompt).trim();
     const referenceUrl=saved?.referenceUrl??aiReferenceUrl;
-    const referenceMediaIds=saved?.referenceMediaIds??selectedAIRefs;
+    const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const task=saved?.task??(mode==='AI Edit'?'rough_cut':'assistant_command');
     if(!text&&!referenceUrl.trim()){setUpdate('Describe the edit or add a reference link');return;}
     if(referenceUrl.trim()){
@@ -243,8 +243,8 @@ export default function App() {
     }
     if(referenceMediaIds.length>4){setUpdate('Choose no more than four reference files');return;}
     const allMedia=[...videos,...images,...audioFiles];
-    const request={task,prompt:text,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
-    if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds:selectedAIRefs,task:request.task});
+    const request={task,prompt:text,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
+    if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds,task:request.task});
     setAiBusy(true);setAiMessages(m=>[...m,{role:'user',text:text||'Create an edit from my reference.'}]);setUpdate('AI is analyzing your project…');
     try{
       const result=await window.razerCut?.runAI?.(request);
