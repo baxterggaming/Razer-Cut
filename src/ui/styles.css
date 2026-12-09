@@ -240,3 +240,25 @@ body{min-width:0;width:100%;overflow:hidden}
 .timeline-scroll>.track .track-content{cursor:crosshair}
 .transport-scrubber{width:clamp(110px,18vw,260px);min-width:90px;accent-color:#49c3ed;cursor:pointer}
 .transport .transport-time{min-width:105px;text-align:right;font-variant-numeric:tabular-nums}
+
+
+/* v0.6.20 — visible editing controls and a real vertical Shorts program monitor */
+.edit-tool-dock{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;background:linear-gradient(180deg,#151d29,#101720);border-top:1px solid #2b3b4d;border-bottom:1px solid #2b3b4d}
+.edit-tool-group{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.edit-tool-group>span{font:8px 'DM Mono',monospace;letter-spacing:1.2px;color:#6f8298;margin-right:4px}
+.edit-tool-group button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:6px 10px;border:1px solid #34475c;border-radius:5px;background:#172231;color:#c6d4e4;font-size:9px;font-weight:650;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+.edit-tool-group button:hover:not(:disabled){background:#1b3a50;border-color:#48bde9;color:#e9f8ff}
+.edit-tool-group button:disabled{opacity:.32;cursor:not-allowed}
+.edit-tool-group button:focus-visible,.timeline-actions button:focus-visible{outline:2px solid #50c9f5;outline-offset:2px}
+.timeline-actions{display:flex;align-items:center;gap:6px;overflow-x:auto;max-width:100%;padding:8px 10px;scrollbar-width:thin}
+.timeline-actions button{flex:none;min-height:29px;padding:6px 9px;border:1px solid #34475c;border-radius:5px;background:#172231;color:#c6d4e4;font-size:9px;white-space:nowrap}
+.workspace-tool-page .transition-actions button{background:#14283a;border-color:#2e6b8a;color:#8edfff}
+.workspace-tool-page .transition-actions button:disabled{opacity:.35;cursor:not-allowed}
+.workspace-page-shorts .preview.shorts-preview{width:min(100%,360px);height:auto;min-height:0;max-height:54vh;aspect-ratio:9/16;flex:0 1 auto;margin:10px auto 14px;border:1px solid #34475c;border-radius:10px;background:#05070a;box-shadow:0 12px 42px #0008}
+.workspace-page-shorts .preview.shorts-preview .preview-video,.workspace-page-shorts .preview.shorts-preview .preview-image{width:100%;height:100%;object-fit:contain}
+.workspace-page-shorts .center-panel{align-items:stretch}
+.workspace-page-shorts .viewer-toolbar{width:100%}
+.workspace-page-shorts .preview.shorts-preview .preview-content{font-size:10px}
+.workspace-page-shorts .preview.shorts-preview .preview-grid{opacity:.22}
+@media(max-width:1150px){.edit-tool-dock{justify-content:flex-start}.workspace-page-shorts .preview.shorts-preview{width:min(100%,280px);max-height:48vh}}
+@media(max-width:760px){.edit-tool-group{width:100%}.edit-tool-dock{gap:7px;padding:8px}.edit-tool-group button{flex:1}.workspace-page-shorts .preview.shorts-preview{width:min(100%,230px);max-height:42vh}}
