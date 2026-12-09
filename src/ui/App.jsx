@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import WorkspacePages from './WorkspacePages.jsx';
 import { clipDuration, findVideoAtTime, formatSRT, hasTimelineOverlap, parseSRT, sequenceDuration, snapTimelineTime, sortClips, timelineEnd, timelineStart, splitClipAtTime, trimClipAtTime, rippleDeleteClip } from '../core/timeline.mjs';
 import { applyAIPlan } from '../core/ai.mjs';
+import { getAIEditOptions } from '../core/ai-request.mjs';
 import { Aperture, AudioLines, Bug, Bot, Check, ChevronDown, Clapperboard, Clock3, Command, Download, Film, FolderOpen, Gauge, Image as ImageIcon, Layers3, MonitorPlay, MoreHorizontal, MousePointer2, Play, Plus, Scissors, Settings2, Sparkles, Save, Undo2, Redo2, Upload, WandSparkles, X } from 'lucide-react';
 
 const workspaces = ['Media','Photo','Cut','Edit','Shorts','Fusion','Color','Fairlight','Deliver'];
@@ -241,13 +242,7 @@ export default function App() {
     const referenceUrl=saved?.referenceUrl??aiReferenceUrl;
     const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
-    const shortsMode=workspace==='Shorts'||exportAspectRatio==='9:16'||/\b(shorts?|vertical|9:16)\b/i.test(text);
-    const buildIntent=/\b(create|make|build|generate|turn|convert|rebuild|cut|edit|shorten|condense|highlight)\b[\s\S]{0,70}\b(video|shorts?|montage|highlights?|clip|vertical|9:16)\b|\b(video|shorts?|montage|highlights?|clip|vertical|9:16)\b[\s\S]{0,70}\b(create|make|build|generate|turn|convert|rebuild|cut|edit|shorten|condense|highlight)\b/i.test(text);
-    const task=saved?.task??((!hasTimelineVideo&&(mode==='AI Edit'||buildIntent))||(shortsMode&&buildIntent)?'rough_cut':'assistant_command');
-    const aspectRatio=saved?.aspectRatio??(shortsMode?'9:16':exportAspectRatio);
-    const durationMatch=text.match(/\b(\d{1,3})\s*(seconds?|secs?|s|minutes?|mins?|m)\b/i);
-    const requestedDuration=durationMatch?Number(durationMatch[1])*(/^(m|min|mins|minute|minutes)$/i.test(durationMatch[2])?60:1):null;
-    const targetDurationSeconds=requestedDuration?Math.max(10,Math.min(180,requestedDuration)):(aspectRatio==='9:16'?45:null);
+    const {task,aspectRatio,targetDurationSeconds}=getAIEditOptions({mode,workspace,exportAspectRatio,text,hasTimelineVideo,saved});
     const captionTarget=/\b(captions?|subtitles?|titles?|text overlay|on[- ]screen text|lower thirds?|words on screen)\b/i;
     const overlayTarget=/\b(b-?roll|overlays?|images?|pictures?|video overlays?)\b/i;
     const actionRequest=/\b(add|include|create|insert|put|show|display|write|generate|use)\b/i.test(text);
