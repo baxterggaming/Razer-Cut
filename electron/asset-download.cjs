@@ -3,9 +3,9 @@ const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 function retryAfterMs(value) {
   if (!value) return null;
   const seconds = Number(value);
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(8000, seconds * 1000);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(30000, seconds * 1000);
   const date = Date.parse(value);
-  return Number.isFinite(date) ? Math.max(0, Math.min(8000, date - Date.now())) : null;
+  return Number.isFinite(date) ? Math.max(0, Math.min(30000, date - Date.now())) : null;
 }
 
 async function fetchAssetWithRetry(url, options = {}) {
