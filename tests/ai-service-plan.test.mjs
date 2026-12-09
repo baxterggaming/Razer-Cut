@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePlan, parseModelPlanWithRetry } from '../ai-service/src/index.js';
+import { validatePlan, parseModelPlanWithRetry, normalizeTargetDuration } from '../ai-service/src/index.js';
 
 test('AI service preserves valid trim and split operations for existing clips', () => {
   const plan = {
@@ -93,4 +93,13 @@ test('AI service does not spend a retry when the first structured plan is valid'
   const expected = { message: 'Plan ready.', operations: [], brollSuggestions: [] };
   const env = { AI: { run: async () => { throw new Error('Should not retry a valid plan'); } } };
   assert.deepEqual(await parseModelPlanWithRetry(env, 'Create a short edit.', { response: JSON.stringify(expected) }), expected);
+});
+
+
+test('AI service leaves an unspecified target duration unset and clamps explicit lengths', () => {
+  assert.equal(normalizeTargetDuration(null), null);
+  assert.equal(normalizeTargetDuration(undefined), null);
+  assert.equal(normalizeTargetDuration(45), 45);
+  assert.equal(normalizeTargetDuration(300), 180);
+  assert.equal(normalizeTargetDuration(3), 10);
 });
