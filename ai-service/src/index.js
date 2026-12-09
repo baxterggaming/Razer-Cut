@@ -66,17 +66,19 @@ export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions
       positionY: Math.max(8, Math.min(90, Number(op.positionY) || 82)),
       outline: Math.max(0, Math.min(12, Number(op.outline) || 4))
     };
+    const sourceStart = Math.max(0, Number(op.sourceStart) || 0);
+    const sourceEnd = Number(op.sourceEnd);
+    const timelineStart = op.track === "video" && permissions.allowPrimaryVideo === true ? primaryVideoCursor : Math.max(0, Number(op.timelineStart) || 0);
+    if (op.track === "video" && permissions.allowPrimaryVideo === true) primaryVideoCursor += sourceEnd - sourceStart;
     return {
-      type: "add_clip", mediaId: op.mediaId, track: op.track,
-      timelineStart: op.track === "video" && permissions.allowPrimaryVideo === true ? primaryVideoCursor : Math.max(0, Number(op.timelineStart) || 0),
-      sourceStart: Math.max(0, Number(op.sourceStart) || 0), sourceEnd: Number(op.sourceEnd),
+      type: "add_clip", mediaId: op.mediaId, track: op.track, timelineStart,
+      sourceStart, sourceEnd,
       scale: Math.max(0.1, Math.min(2, Number(op.scale) || 1)),
       opacity: Math.max(0, Math.min(1, Number(op.opacity ?? 1))),
       x: Math.max(-50, Math.min(50, Number(op.x) || 0)),
       y: Math.max(-50, Math.min(50, Number(op.y) || 0))
     };
   });
-  for (const op of normalizedOperations) if (op.type === "add_clip" && op.track === "video") primaryVideoCursor += Math.max(0, op.sourceEnd - op.sourceStart);
   return { message: plan.message.slice(0, 2000), operations: normalizedOperations, brollSuggestions: plan.brollSuggestions.filter(x => typeof x === "string").slice(0, 8).map(x => x.slice(0, 180)) };
 }
 
