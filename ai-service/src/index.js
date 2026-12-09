@@ -186,7 +186,7 @@ export default {
       "Use a practical structure: hook, build, strongest moment and ending when footage supports it.",
       "The attached image, if present, is a contact sheet of visual samples. Its cells map left-to-right, top-to-bottom to visualSamples in project data. Use the matching media name and timestamp to interpret each cell. Still frames do not reveal motion or audio."
     ].join("\n");
-    const prompt = system + "\\n\\nPROJECT DATA (JSON):\\n" + JSON.stringify(safeProject) + "\\n\\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "caption", text: "Exact user-provided title", timelineStart: 0, duration: 3, fontSize: 54, color: "#ffffff", backgroundColor: "#080b12", backgroundOpacity: 0.48, fontFamily: "Arial", bold: true, align: "center", positionY: 82, outline: 4 }, { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "trim_clip", clipId: "existing clip ID", edge: "start", timelineTime: 2 }, { type: "split_clip", clipId: "existing clip ID", timelineTime: 4 }, { type: "add_clip", mediaId: "existing media ID", track: "overlay", timelineStart: 0, sourceStart: 0, sourceEnd: 5, scale: 1, opacity: 1, x: 0, y: 0 } ], brollSuggestions: [] }) + "\\nOnly include operations that are valid for the supplied project.";
+    const prompt = system + "\n\nPROJECT DATA (JSON):\n" + JSON.stringify(safeProject) + "\n\nReturn this JSON shape: " + JSON.stringify({ message: "Short explanation", operations: [ { type: "caption", text: "Exact user-provided title", timelineStart: 0, duration: 3, fontSize: 54, color: "#ffffff", backgroundColor: "#080b12", backgroundOpacity: 0.48, fontFamily: "Arial", bold: true, align: "center", positionY: 82, outline: 4 }, { type: "fade", clipId: "existing clip ID", fadeIn: 0.5, fadeOut: 0.5 }, { type: "trim_clip", clipId: "existing clip ID", edge: "start", timelineTime: 2 }, { type: "split_clip", clipId: "existing clip ID", timelineTime: 4 }, { type: "add_clip", mediaId: "existing media ID", track: "overlay", timelineStart: 0, sourceStart: 0, sourceEnd: 5, scale: 1, opacity: 1, x: 0, y: 0 } ], brollSuggestions: [] }) + "\nOnly include operations that are valid for the supplied project.";
     let modelResult;
     let visionFallback = false;
     try {
@@ -194,7 +194,7 @@ export default {
       modelResult = modelOutput.result;
       visionFallback = modelOutput.visionFallback;
     } catch (error) {
-      const message = String(error?.message || error).replace(/[\\r\\n]+/g, " ").slice(0, 240);
+      const message = String(error?.message || error).replace(/[\\r\n]+/g, " ").slice(0, 240);
       console.error("Razer Cut AI model execution failed", { model: image ? "vision" : "text", message });
       if (/limit|quota|neuron|429|capacity|rate.?limit/i.test(message)) {
         return json({ error: "Razer Cut's free AI allowance or model capacity is temporarily unavailable. Please try again later; no paid fallback is enabled." }, 429, headers);
