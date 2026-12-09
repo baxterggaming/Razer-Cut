@@ -335,6 +335,26 @@ app.whenReady().then(()=>{
       return { available: true, project: await restoreProjectMedia(raw), savedAt: raw.savedAt || null };
     } catch { return { available: false }; }
   });
+  const recentProjectsPath=path.join(app.getPath('userData'),'recent-projects.json');
+  async function getRecentProjects(){
+    try{
+      const entries=JSON.parse(await fs.promises.readFile(recentProjectsPath,'utf8'));
+      if(!Array.isArray(entries))return [];
+      const existing=[];
+      for(const entry of entries){
+        if(typeof entry?.path==='string'&&fs.existsSync(entry.path))existing.push(entry);
+      }
+      return existing.slice(0,24);
+    }catch{return [];}
+  }
+  async function rememberRecentProject(filePath){
+    const entries=await getRecentProjects();
+    const next=[{name:path.basename(filePath),path:filePath,savedAt:Date.now()},...entries.filter(entry=>entry.path!==filePath)].slice(0,24);
+    await fs.promises.mkdir(path.dirname(recentProjectsPath),{recursive:true});
+    await fs.promises.writeFile(recentProjectsPath,JSON.stringify(next,null,2),'utf8');
+    return next;
+  }
+  ipcMain.handle('project:recent-list',()=>getRecentProjects());
   ipcMain.handle('project:save', async (_, payload, currentPath) => {
     validateProjectData(payload);
     let filePath = currentPath;
@@ -344,7 +364,8 @@ app.whenReady().then(()=>{
       filePath = result.filePath;
     }
     await fs.promises.writeFile(filePath, JSON.stringify({ ...payload, savedAt: new Date().toISOString() }, null, 2), 'utf8');
-    return { canceled: false, filePath, name: path.basename(filePath) };
+    const recentProjects=await rememberRecentProject(filePath);
+    return { canceled: false, filePath, name: path.basename(filePath), recentProjects };
   });
   const loadProjectFile = async filePath => {
     const resolved = path.resolve(filePath);
@@ -353,7 +374,8 @@ app.whenReady().then(()=>{
     const raw = JSON.parse(await fs.promises.readFile(resolved, 'utf8'));
     validateProjectData(raw);
     const project = await restoreProjectMedia(raw);
-    return { canceled: false, filePath: resolved, name: path.basename(resolved), project };
+    const recentProjects=await rememberRecentProject(resolved);
+    return { canceled: false, filePath: resolved, name: path.basename(resolved), project, recentProjects };
   };
   ipcMain.handle('project:open', async () => {
     const result = await dialog.showOpenDialog(win, { title: 'Open Razer Cut project', properties: ['openFile'], filters: [{ name: 'Razer Cut Project', extensions: ['rcut', 'json'] }] });
