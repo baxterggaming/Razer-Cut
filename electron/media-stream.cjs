@@ -35,7 +35,7 @@ function createMediaResponse(request, file) {
   let status = 200;
   const range = request.headers.get('range');
   if (range) {
-    const match = range.match(/^bytes=(\\d*)-(\\d*)$/);
+    const match = range.match(/^bytes=(\d*)-(\d*)$/);
     if (!match || (match[1] === '' && match[2] === '')) {
       return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + stat.size } });
     }
