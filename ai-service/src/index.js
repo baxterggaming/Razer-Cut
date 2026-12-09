@@ -254,7 +254,7 @@ export default {
       let safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: payload.task === "rough_cut" });
       const hasPrimaryVideoEdit = value => value.operations.some(op => op.type === "add_clip" && op.track === "video");
       if (payload.task === "rough_cut" && !hasPrimaryVideoEdit(safePlan)) {
-        const requiredPrompt = prompt + "\\n\\nMANDATORY REPAIR: The previous plan did not create a usable video sequence. Return 3-8 valid add_clip operations on the primary video track, using only supplied video media IDs and source ranges within each source duration. Make the segments sequential, non-overlapping and useful for the requested edit. Do not return captions or overlays unless explicitly permitted.";
+        const requiredPrompt = prompt + "\n\nMANDATORY REPAIR: The previous plan did not create a usable video sequence. Return 3-8 valid add_clip operations on the primary video track, using only supplied video media IDs and source ranges within each source duration. Make the segments sequential, non-overlapping and useful for the requested edit. Do not return captions or overlays unless explicitly permitted.";
         const repairedOutput = await runEditModel(env, requiredPrompt, image);
         plan = await parseModelPlanWithRetry(env, requiredPrompt, repairedOutput.result);
         safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: true });
