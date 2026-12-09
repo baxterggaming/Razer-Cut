@@ -67,7 +67,12 @@ app.whenReady().then(()=>{
     await fs.promises.mkdir(cacheDir,{recursive:true});
     const output=path.join(cacheDir,key+'.mp4');
     if(!fs.existsSync(output)||fs.statSync(output).size===0){
-      await runFfmpeg(['-hide_banner','-loglevel','error','-i',file,'-map','0:v:0','-map','0:a?','-vf',\"scale='min(960,iw)':-2\",'-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-sn','-dn','-y',output]);
+      try{
+        await runFfmpeg(['-hide_banner','-loglevel','error','-i',file,'-map','0:v:0','-map','0:a?','-vf',"scale='trunc(min(960,iw)/2)*2':-2",'-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-sn','-dn','-y',output]);
+      }catch(error){
+        await fs.promises.rm(output,{force:true});
+        throw new Error('Could not prepare a playable video preview: '+(error?.message||'FFmpeg conversion failed.'));
+      }
     }
     previewFiles.set(id,output);
     return output;
