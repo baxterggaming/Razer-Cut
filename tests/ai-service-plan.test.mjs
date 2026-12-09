@@ -30,3 +30,25 @@ test('AI service rejects trim and split operations that reference missing clips'
   const result = validatePlan(plan, new Set(), new Set(['clip-1']), new Map());
   assert.deepEqual(result.operations, []);
 });
+
+
+test('AI service rejects captions and visual overlays unless explicitly permitted', () => {
+  const media = new Map([['image-1', { id: 'image-1', kind: 'image', duration: 5 }]]);
+  const plan = { message: 'Decorated the edit.', operations: [
+    { type: 'caption', text: 'UNREQUESTED TITLE', timelineStart: 0, duration: 3 },
+    { type: 'add_clip', mediaId: 'image-1', track: 'overlay', timelineStart: 0, sourceStart: 0, sourceEnd: 5 }
+  ], brollSuggestions: [] };
+  const blocked = validatePlan(plan, new Set(['image-1']), new Set(), media);
+  assert.deepEqual(blocked.operations, []);
+  const allowed = validatePlan(plan, new Set(['image-1']), new Set(), media, { allowCaptions: true, allowOverlays: true });
+  assert.equal(allowed.operations.length, 2);
+});
+
+test('AI service rejects new primary timeline clips during assistant commands', () => {
+  const media = new Map([['video-1', { id: 'video-1', kind: 'video', duration: 10 }]]);
+  const plan = { message: 'Added a clip.', operations: [
+    { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 0, sourceStart: 0, sourceEnd: 5 }
+  ], brollSuggestions: [] };
+  const result = validatePlan(plan, new Set(['video-1']), new Set(), media, { allowPrimaryVideo: false });
+  assert.deepEqual(result.operations, []);
+});
