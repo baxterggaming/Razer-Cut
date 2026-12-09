@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import WorkspacePages from './WorkspacePages.jsx';
 import { clipDuration, findVideoAtTime, formatSRT, hasTimelineOverlap, parseSRT, sequenceDuration, snapTimelineTime, sortClips, timelineEnd, timelineStart, splitClipAtTime, trimClipAtTime, rippleDeleteClip } from '../core/timeline.mjs';
 import { applyAIPlan } from '../core/ai.mjs';
+import { getAIEditOptions } from '../core/ai-request.mjs';
 import { Aperture, AudioLines, Bug, Bot, Check, ChevronDown, Clapperboard, Clock3, Command, Download, Film, FolderOpen, Gauge, Image as ImageIcon, Layers3, MonitorPlay, MoreHorizontal, MousePointer2, Play, Plus, Scissors, Settings2, Sparkles, Save, Undo2, Redo2, Upload, WandSparkles, X } from 'lucide-react';
 
 const workspaces = ['Media','Photo','Cut','Edit','Shorts','Fusion','Color','Fairlight','Deliver'];
@@ -241,7 +242,7 @@ export default function App() {
     const referenceUrl=saved?.referenceUrl??aiReferenceUrl;
     const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
-    const task=saved?.task??(mode==='AI Edit'&&!hasTimelineVideo?'rough_cut':'assistant_command');
+    const {task,aspectRatio,targetDurationSeconds}=getAIEditOptions({mode,workspace,exportAspectRatio,text,hasTimelineVideo,saved});
     const captionTarget=/\b(captions?|subtitles?|titles?|text overlay|on[- ]screen text|lower thirds?|words on screen)\b/i;
     const overlayTarget=/\b(b-?roll|overlays?|images?|pictures?|video overlays?)\b/i;
     const actionRequest=/\b(add|include|create|insert|put|show|display|write|generate|use)\b/i.test(text);
@@ -254,8 +255,8 @@ export default function App() {
     }
     if(referenceMediaIds.length>4){setUpdate('Choose no more than four reference files');return;}
     const allMedia=[...videos,...images,...audioFiles];
-    const request={task,prompt:text,allowCaptions,allowOverlays,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
-    if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds,task:request.task});
+    const request={task,prompt:text,aspectRatio,targetDurationSeconds,allowCaptions,allowOverlays,referenceUrl:referenceUrl.trim()||null,referenceMediaIds,media:allMedia.map(item=>({id:item.id,name:item.name,kind:item.kind,duration:item.duration||0,width:item.width||0,height:item.height||0})),timeline:tracks.map((track,index)=>({track:index,name:track.name,clips:track.clips.map(clip=>({clipId:clip.clipId,mediaId:clip.id,name:clip.name,kind:clip.kind,timelineStart:timelineStart(clip),duration:clipDuration(clip),start:clip.start||0,end:clip.end||0,speed:clip.speed||1,fadeIn:clip.fadeIn||0,fadeOut:clip.fadeOut||0,volume:clip.volume??1,color:clip.color||{}}))}))};
+    if(!replay)setLastAIRequest({prompt:text,referenceUrl:aiReferenceUrl,referenceMediaIds,task:request.task,aspectRatio:request.aspectRatio});
     setAiBusy(true);setAiMessages(m=>[...m,{role:'user',text:text||'Create an edit from my reference.'}]);setUpdate('AI is analyzing your project…');
     try{
       const result=await window.razerCut?.runAI?.(request);
@@ -279,7 +280,9 @@ export default function App() {
       }
       if(!operations.length)throw new Error(result.message||'The AI returned no timeline edits. Try asking it to cut, trim, rearrange, add a title, or apply a fade.');
       const snapshot={tracks,videos,images,audioFiles};
-      const next=applyAIPlan(tracks,mediaForPlan,{operations},undefined,{allowCaptions,allowOverlays,allowPrimaryVideo:task==='rough_cut'});
+      const baseTracks=task==='rough_cut'?tracks.map(track=>({...track,clips:[]})):tracks;
+      const next=applyAIPlan(baseTracks,mediaForPlan,{operations},undefined,{allowCaptions,allowOverlays,allowPrimaryVideo:task==='rough_cut'});
+      if(task==='rough_cut'&&aspectRatio==='9:16'){setExportAspectRatio('9:16');setWorkspace('Shorts');}
       setAiPassSnapshot(snapshot);
       applyTracks(next);
       const firstVideo=sortClips(next[0]?.clips||[]).find(clip=>clip.kind==='video');

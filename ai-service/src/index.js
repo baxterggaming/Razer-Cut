@@ -1,5 +1,6 @@
 import { parseModelText } from "./parse-model-text.mjs";
 import { runEditModel } from "./run-edit-model.mjs";
+import { TEXT_MODEL, createModelInput } from "./model-input.mjs";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_REQUEST_BYTES = 18 * 1024 * 1024;
@@ -16,6 +17,31 @@ function cors(request, env) {
   if (allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
+
+export async function parseModelPlanWithRetry(env, prompt, initialResult) {
+  const readPlan = result => {
+    const plan = parseModelText(result);
+    if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
+      throw new Error("The AI model returned an incomplete edit plan.");
+    }
+    return plan;
+  };
+  try {
+    return readPlan(initialResult);
+  } catch (firstError) {
+    if (!env?.AI?.run) throw firstError;
+    const retryPrompt = prompt + "\n\nSTRICT JSON RETRY: Your previous response was not a valid complete edit plan. Return exactly one JSON object with string message, array operations, and array brollSuggestions. No markdown, no explanation outside JSON. Make concrete timeline edits that satisfy the user's request using only supplied IDs.";
+    const retryResult = await env.AI.run(TEXT_MODEL, createModelInput(retryPrompt, null, TEXT_MODEL));
+    return readPlan(retryResult);
+  }
+}
+
+export function normalizeTargetDuration(value) {
+  return value !== null && value !== undefined && Number.isFinite(Number(value))
+    ? Math.max(10, Math.min(180, Number(value)))
+    : null;
+}
+
 export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions = {}) {
   if (!plan || typeof plan.message !== "string" || !Array.isArray(plan.operations) || !Array.isArray(plan.brollSuggestions)) {
     throw new Error("The AI model returned an incomplete edit plan.");
@@ -179,6 +205,8 @@ export default {
     const safeProject = {
       task: payload.task,
       prompt: payload.prompt.slice(0, 4000),
+      aspectRatio: ['9:16', '1:1'].includes(payload.aspectRatio) ? payload.aspectRatio : '16:9',
+      targetDurationSeconds: normalizeTargetDuration(payload.targetDurationSeconds),
       allowCaptions: payload.allowCaptions === true,
       allowOverlays: payload.allowOverlays === true,
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
@@ -196,7 +224,10 @@ export default {
       "Use only supplied media IDs and existing clip IDs. Never invent IDs, source durations or spoken dialogue.",
       "For rough_cut, build from supplied video footage only and supplied audio when appropriate. Never add images, B-roll, titles, captions or decorative overlays unless explicitly requested.",
       "For rough_cut, build a real sequence from supplied video: normally create 3-8 sequential video segments with no accidental gaps or overlaps. Do not add text or visuals just to decorate the edit.",
-      "For assistant_command, you may trim existing clips with trim_clip (edge start/end and absolute timelineTime in seconds) or split them with split_clip (absolute timelineTime in seconds). Use only existing clip IDs. Preserve the user's other edits and keep the sequence coherent.",
+      "For rough_cut, choose meaningful source ranges using the supplied visual samples and timestamps. Prefer the clearest action, strongest moments and natural scene changes; avoid repeated or near-identical source ranges. Build a beginning, middle and ending, not one untrimmed clip.",
+      "When aspectRatio is 9:16, create a vertical YouTube Shorts edit. Use the requested targetDurationSeconds when supplied; otherwise aim for 30-45 seconds, and never exceed 180 seconds unless the user explicitly requests a longer format. Prefer a fast opening hook, remove dead time, and keep the important subject near the center because the vertical export crops the sides. The app will export 1080x1920.",
+      "When aspectRatio is 16:9, edit for a normal widescreen video. When aspectRatio is 1:1, edit for a square video.",
+      "For assistant_command, make concrete timeline changes that satisfy the user's request. You may trim existing clips with trim_clip (edge start/end and absolute timelineTime in seconds), split them with split_clip (absolute timelineTime in seconds), apply fade, adjust color, move clips or remove clips when requested. Use only existing clip IDs. Preserve unrelated edits and do not return an empty plan when a valid requested edit can be made.",
       "If there is no usable video, explain this and return no operations.",
       "Only create captions or text overlays when PROJECT DATA allowCaptions is true. Never invent titles, labels, captions, subtitles, quotes or transcripts.",
       "Only add image or video overlays when PROJECT DATA allowOverlays is true. Never add unrelated images, stock imagery or decorative visuals.",
@@ -225,8 +256,18 @@ export default {
       return json({ error: "AI model request failed: " + message }, 502, headers);
     }
     try {
-      const plan = parseModelText(modelResult);
-      const safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: payload.task === "rough_cut" });
+      let plan = await parseModelPlanWithRetry(env, prompt, modelResult);
+      let safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: payload.task === "rough_cut" });
+      const hasPrimaryVideoEdit = value => value.operations.some(op => op.type === "add_clip" && op.track === "video");
+      if (payload.task === "rough_cut" && !hasPrimaryVideoEdit(safePlan)) {
+        const requiredPrompt = prompt + "\n\nMANDATORY REPAIR: The previous plan did not create a usable video sequence. Return 3-8 valid add_clip operations on the primary video track, using only supplied video media IDs and source ranges within each source duration. Make the segments sequential, non-overlapping and useful for the requested edit. Do not return captions or overlays unless explicitly permitted.";
+        const repairedOutput = await runEditModel(env, requiredPrompt, image);
+        plan = await parseModelPlanWithRetry(env, requiredPrompt, repairedOutput.result);
+        safePlan = validatePlan(plan, mediaIds, clipIds, safeMediaById, { allowCaptions: payload.allowCaptions === true, allowOverlays: payload.allowOverlays === true, allowPrimaryVideo: true });
+      }
+      if (payload.task === "rough_cut" && !hasPrimaryVideoEdit(safePlan)) {
+        throw new Error("The AI could not build a video sequence from the imported footage. Try selecting the source videos in the Media Pool and asking for a rough cut.");
+      }
       if (plan.operations.length > 0 && safePlan.operations.length === 0) {
         throw new Error("The AI suggested edits, but none matched valid clips or media in this project. Try a more specific instruction.");
       }
