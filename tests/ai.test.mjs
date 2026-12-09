@@ -18,7 +18,7 @@ test('applies AI rough-cut clips and synchronized caption clips', () => {
   const result = applyAIPlan(tracks, media, { operations: [
     { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 2, sourceStart: 1, sourceEnd: 6 },
     { type: 'caption', text: 'Hello world', timelineStart: 2, duration: 2 }
-  ] }, () => 'id-' + (++id));
+  ] }, () => 'id-' + (++id), { allowPrimaryVideo: true, allowCaptions: true });
   assert.equal(result[0].clips[0].timelineStart, 2);
   assert.equal(result[0].clips[0].duration, 5);
   assert.equal(result[3].clips[0].text, 'Hello world');
@@ -53,7 +53,7 @@ test('AI can create styled title overlays and simple fade transitions', () => {
   const result = applyAIPlan(base, media, { operations: [
     { type: 'caption', text: 'MATCH POINT', timelineStart: 1, duration: 3, fontSize: 72, color: '#ffffff', backgroundColor: '#000000', backgroundOpacity: 0.6, fontFamily: 'Impact', bold: true, align: 'center', positionY: 78, outline: 5 },
     { type: 'fade', clipId: 'clip-1', fadeIn: 0.8, fadeOut: 1.2 }
-  ] }, () => 'new-' + (++id));
+  ] }, () => 'new-' + (++id), { allowCaptions: true });
   assert.equal(result[3].clips[0].text, 'MATCH POINT');
   assert.equal(result[3].clips[0].fontSize, 72);
   assert.equal(result[3].clips[0].fontFamily, 'Impact');
@@ -64,7 +64,7 @@ test('AI can create styled title overlays and simple fade transitions', () => {
 test('AI can add a positioned semi-transparent visual overlay', () => {
   const result = applyAIPlan(tracks, [{ id: 'image-1', kind: 'image', name: 'logo.png', duration: 5 }], { operations: [
     { type: 'add_clip', mediaId: 'image-1', track: 'overlay', timelineStart: 2, sourceStart: 0, sourceEnd: 5, scale: 0.5, opacity: 0.8, x: 20, y: -10 }
-  ] });
+  ] }, undefined, { allowOverlays: true });
   assert.equal(result[1].clips[0].scale, 0.5);
   assert.equal(result[1].clips[0].opacity, 0.8);
   assert.equal(result[1].clips[0].x, 20);
