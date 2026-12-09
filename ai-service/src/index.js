@@ -21,17 +21,32 @@ export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions
     throw new Error("The AI model returned an incomplete edit plan.");
   }
   const allowed = new Set(["add_clip", "caption", "move_clip", "color", "remove_clip", "fade", "trim_clip", "split_clip"]);
+  const usedSourceRanges = new Map();
   const operations = plan.operations.slice(0, 100).filter(op => {
     if (!op || !allowed.has(op.type)) return false;
     if (op.type === "caption" && permissions.allowCaptions !== true) return false;
     if (op.type === "add_clip" && op.track === "overlay" && permissions.allowOverlays !== true) return false;
     if (op.type === "add_clip" && op.track === "video" && permissions.allowPrimaryVideo !== true) return false;
-    if (op.type === "add_clip") { const media = safeMediaById.get(op.mediaId); const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track); return Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration; }
+    if (op.type === "add_clip") {
+      const media = safeMediaById.get(op.mediaId);
+      const trackMatches = media?.kind === "audio" ? op.track === "audio" : media?.kind === "image" ? op.track === "overlay" : media?.kind === "video" && ["video", "overlay"].includes(op.track);
+      const valid = Boolean(media) && trackMatches && media.duration > 0 && Number.isFinite(Number(op.sourceStart)) && Number.isFinite(Number(op.sourceEnd)) && Number(op.sourceStart) >= 0 && Number(op.sourceEnd) > Number(op.sourceStart) && Number(op.sourceEnd) <= media.duration;
+      if (!valid || (op.track === "video" && permissions.allowPrimaryVideo !== true)) return false;
+      if (op.track === "video") {
+        const ranges = usedSourceRanges.get(op.mediaId) || [];
+        const start = Number(op.sourceStart), end = Number(op.sourceEnd);
+        if (ranges.some(range => start < range.end - 0.05 && end > range.start + 0.05)) return false;
+        ranges.push({ start, end }); usedSourceRanges.set(op.mediaId, ranges);
+      }
+      return true;
+    }
     if (op.type === "caption") return typeof op.text === "string" && op.text.trim().length > 0 && Number.isFinite(Number(op.timelineStart)) && Number.isFinite(Number(op.duration));
     if (op.type === "trim_clip") return typeof op.clipId === "string" && clipIds.has(op.clipId) && ["start", "end"].includes(op.edge) && Number.isFinite(Number(op.timelineTime)) && Number(op.timelineTime) >= 0;
     if (op.type === "split_clip") return typeof op.clipId === "string" && clipIds.has(op.clipId) && Number.isFinite(Number(op.timelineTime)) && Number(op.timelineTime) >= 0;
     return typeof op.clipId === "string" && clipIds.has(op.clipId) && (op.type !== "fade" || (Number.isFinite(Number(op.fadeIn ?? 0)) && Number.isFinite(Number(op.fadeOut ?? 0)) && Number(op.fadeIn ?? 0) >= 0 && Number(op.fadeOut ?? 0) >= 0));
-  }).map(op => {
+  });
+  let primaryVideoCursor = 0;
+  const normalizedOperations = operations.map(op => {
     if (op.type === "color") return { type: "color", clipId: op.clipId, brightness: Math.max(-1, Math.min(1, Number(op.brightness) || 0)), contrast: Math.max(0, Math.min(2, Number(op.contrast) || 1)), saturation: Math.max(0, Math.min(3, Number(op.saturation) || 1)) };
     if (op.type === "move_clip") return { type: "move_clip", clipId: op.clipId, timelineStart: Math.max(0, Number(op.timelineStart) || 0) };
     if (op.type === "remove_clip") return { type: "remove_clip", clipId: op.clipId };
@@ -53,7 +68,7 @@ export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions
     };
     return {
       type: "add_clip", mediaId: op.mediaId, track: op.track,
-      timelineStart: Math.max(0, Number(op.timelineStart) || 0),
+      timelineStart: op.track === "video" && permissions.allowPrimaryVideo === true ? primaryVideoCursor : Math.max(0, Number(op.timelineStart) || 0),
       sourceStart: Math.max(0, Number(op.sourceStart) || 0), sourceEnd: Number(op.sourceEnd),
       scale: Math.max(0.1, Math.min(2, Number(op.scale) || 1)),
       opacity: Math.max(0, Math.min(1, Number(op.opacity ?? 1))),
@@ -61,7 +76,8 @@ export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions
       y: Math.max(-50, Math.min(50, Number(op.y) || 0))
     };
   });
-  return { message: plan.message.slice(0, 2000), operations, brollSuggestions: plan.brollSuggestions.filter(x => typeof x === "string").slice(0, 8).map(x => x.slice(0, 180)) };
+  for (const op of normalizedOperations) if (op.type === "add_clip" && op.track === "video") primaryVideoCursor += Math.max(0, op.sourceEnd - op.sourceStart);
+  return { message: plan.message.slice(0, 2000), operations: normalizedOperations, brollSuggestions: plan.brollSuggestions.filter(x => typeof x === "string").slice(0, 8).map(x => x.slice(0, 180)) };
 }
 
 async function findCommonsAssets(suggestions, timeline) {
