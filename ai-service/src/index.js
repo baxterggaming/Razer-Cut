@@ -30,7 +30,7 @@ export async function parseModelPlanWithRetry(env, prompt, initialResult) {
     return readPlan(initialResult);
   } catch (firstError) {
     if (!env?.AI?.run) throw firstError;
-    const retryPrompt = prompt + "\\n\\nSTRICT JSON RETRY: Your previous response was not a valid complete edit plan. Return exactly one JSON object with string message, array operations, and array brollSuggestions. No markdown, no explanation outside JSON. Make concrete timeline edits that satisfy the user's request using only supplied IDs.";
+    const retryPrompt = prompt + "\n\nSTRICT JSON RETRY: Your previous response was not a valid complete edit plan. Return exactly one JSON object with string message, array operations, and array brollSuggestions. No markdown, no explanation outside JSON. Make concrete timeline edits that satisfy the user's request using only supplied IDs.";
     const retryResult = await env.AI.run(TEXT_MODEL, createModelInput(retryPrompt, null, TEXT_MODEL));
     return readPlan(retryResult);
   }
