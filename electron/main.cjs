@@ -396,9 +396,8 @@ app.whenReady().then(()=>{
           visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: null });
         } else {
           const duration = Math.max(1, Math.min(7200, Number(item.duration) || 30));
-          const timestamps = selected.has(item.id)
-            ? [...new Set([duration * 0.15, duration * 0.5, duration * 0.85])]
-            : [duration * 0.5];
+          const sampleCount = selected.has(item.id) ? 6 : timelineMediaIds.has(item.id) ? 3 : 2;
+          const timestamps = Array.from({ length: sampleCount }, (_, index) => duration * (index + 1) / (sampleCount + 1));
           for (let frame = 0; frame < timestamps.length && frameBuffers.length < 16; frame++) {
             const output = path.join(tempDir, 'preview-' + frameBuffers.length + '.jpg');
             try {
