@@ -241,7 +241,7 @@ export default function App() {
     const referenceUrl=saved?.referenceUrl??aiReferenceUrl;
     const referenceMediaIds=saved?.referenceMediaIds??(selectedAIRefs.length?selectedAIRefs:(selectedClip?.id?[selectedClip.id]:[]));
     const hasTimelineVideo=tracks[0]?.clips?.some(clip=>clip.kind==='video');
-    const shortsMode=workspace==='Shorts'||exportAspectRatio==='9:16'||/\\b(shorts?|vertical|9:16)\\b/i.test(text);
+    const shortsMode=workspace==='Shorts'||exportAspectRatio==='9:16'||/\b(shorts?|vertical|9:16)\b/i.test(text);
     const buildIntent=/\b(create|make|build|generate|turn|convert|rebuild|cut|edit|shorten|condense|highlight)\b[\s\S]{0,70}\b(video|shorts?|montage|highlights?|clip|vertical|9:16)\b|\b(video|shorts?|montage|highlights?|clip|vertical|9:16)\b[\s\S]{0,70}\b(create|make|build|generate|turn|convert|rebuild|cut|edit|shorten|condense|highlight)\b/i.test(text);
     const task=saved?.task??((!hasTimelineVideo&&(mode==='AI Edit'||buildIntent))||(shortsMode&&buildIntent)?'rough_cut':'assistant_command');
     const aspectRatio=saved?.aspectRatio??(shortsMode?'9:16':exportAspectRatio);
