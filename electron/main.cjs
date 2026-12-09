@@ -313,9 +313,10 @@ app.whenReady().then(()=>{
     const mediaMap = new Map(request.media.filter(item => ['video', 'image'].includes(item.kind)).map(item => [item.id, item]));
     const selected = new Set(ids);
     const visualMedia = request.media.filter(item => ['video', 'image'].includes(item.kind));
+    const timelineMediaIds = new Set((request.timeline || []).flatMap(track => (track.clips || []).map(clip => clip.mediaId)).filter(Boolean));
     const mediaToInspect = request.task === 'rough_cut'
-      ? [...visualMedia.filter(item => selected.has(item.id)), ...visualMedia.filter(item => !selected.has(item.id))].slice(0, 12)
-      : visualMedia.filter(item => selected.has(item.id)).slice(0, 4);
+      ? [...visualMedia.filter(item => selected.has(item.id)), ...visualMedia.filter(item => timelineMediaIds.has(item.id) && !selected.has(item.id)), ...visualMedia.filter(item => !selected.has(item.id) && !timelineMediaIds.has(item.id))].slice(0, 12)
+      : [...visualMedia.filter(item => selected.has(item.id)), ...visualMedia.filter(item => timelineMediaIds.has(item.id) && !selected.has(item.id))].slice(0, 8);
     for (const id of ids) {
       const item = mediaMap.get(id);
       if (item && !mediaToInspect.some(entry => entry.id === id) && mediaToInspect.length < 12) mediaToInspect.push(item);
