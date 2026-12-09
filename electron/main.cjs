@@ -29,6 +29,7 @@ let win;
 let activeExportChild = null;
 let exportCancelRequested = false;
 const mediaFiles = new Map();
+const previewFiles = new Map();
 protocol.registerSchemesAsPrivileged([{ scheme: 'rcmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 function createWindow() {
   win = new BrowserWindow({ width:1500,height:940,minWidth:1050,minHeight:680,backgroundColor:'#090b10',frame:process.platform==='darwin',titleBarStyle:process.platform==='darwin'?'hiddenInset':'hidden',titleBarOverlay:process.platform==='win32'?{color:'#10131b',symbolColor:'#dce3f1',height:38}:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true} });
@@ -58,19 +59,39 @@ function runFfmpeg(args, onSpawn = null) {
   });
 }
 app.whenReady().then(()=>{
-  protocol.handle('rcmedia',request=>{const id=new URL(request.url).hostname;const file=mediaFiles.get(id);if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});return net.fetch(pathToFileURL(file).toString());});
+  protocol.handle('rcmedia',request=>{const id=new URL(request.url).hostname;const file=previewFiles.get(id)||mediaFiles.get(id);if(!file||!fs.existsSync(file))return new Response('Media unavailable',{status:404});return net.fetch(pathToFileURL(file).toString());});
+  async function prepareVideoPreview(id,file){
+    const stat=await fs.promises.stat(file);
+    const key=require('node:crypto').createHash('sha256').update(file+'|'+stat.size+'|'+stat.mtimeMs).digest('hex');
+    const cacheDir=path.join(app.getPath('userData'),'preview-cache');
+    await fs.promises.mkdir(cacheDir,{recursive:true});
+    const output=path.join(cacheDir,key+'.mp4');
+    if(!fs.existsSync(output)||fs.statSync(output).size===0){
+      await runFfmpeg(['-hide_banner','-loglevel','error','-i',file,'-map','0:v:0','-map','0:a?','-vf',\"scale='min(960,iw)':-2\",'-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-sn','-dn','-y',output]);
+    }
+    previewFiles.set(id,output);
+    return output;
+  }
   ipcMain.handle('media:relink',async(_,id,kind)=>{
     if(typeof id!=='string'||!id)throw new Error('Invalid media reference.');
     const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
     const result=await dialog.showOpenDialog(win,{title:'Relink missing media',properties:['openFile'],filters});
     if(result.canceled||!result.filePaths[0])return {canceled:true};
-    const file=result.filePaths[0];mediaFiles.set(id,file);
+    const file=result.filePaths[0];mediaFiles.set(id,file);previewFiles.delete(id);
+    if(kind==='video')await prepareVideoPreview(id,file);
     return {canceled:false,path:file,filePath:file,name:path.basename(file),size:fs.statSync(file).size,url:'rcmedia://'+id+'/source'};
   });
   ipcMain.handle('media:pick',async(_,kind)=>{
     const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
     const result=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters});if(result.canceled)return [];
-    return result.filePaths.map(file=>{const id=require('node:crypto').randomUUID();mediaFiles.set(id,file);return {id,name:path.basename(file),path:file,url:'rcmedia://'+id+'/source',kind,size:fs.statSync(file).size};});
+    const selected=[];
+    for(const file of result.filePaths){
+      const id=require('node:crypto').randomUUID();
+      mediaFiles.set(id,file);
+      if(kind==='video')await prepareVideoPreview(id,file);
+      selected.push({id,name:path.basename(file),path:file,url:'rcmedia://'+id+'/source',kind,size:fs.statSync(file).size});
+    }
+    return selected;
   });
   ipcMain.on('export:cancel', () => { exportCancelRequested = true; if (activeExportChild && !activeExportChild.killed) activeExportChild.kill('SIGTERM'); });
   ipcMain.handle('export:mp4', async (event, clips, audioClips = [], overlayClips = [], exportOptions = {}) => {
@@ -241,13 +262,20 @@ app.whenReady().then(()=>{
       await fs.promises.rm(tempDir, { recursive: true, force: true });
     }
   });
-  const restoreProjectMedia = project => {
-    const restore = item => {
+  const restoreProjectMedia = async project => {
+    const restore = async item => {
       const exists = item && item.path && fs.existsSync(item.path);
-      if (exists) mediaFiles.set(item.id, item.path);
+      if (exists) {
+        mediaFiles.set(item.id, item.path);
+        if(item.kind==='video')await prepareVideoPreview(item.id,item.path);
+      }
       return { ...item, missing: !exists, url: exists ? 'rcmedia://' + item.id + '/source' : '' };
     };
-    return { ...project, videos: (project.videos || []).map(restore), images: (project.images || []).map(restore), audioFiles: (project.audioFiles || []).map(restore), tracks: (project.tracks || []).map(track => ({ ...track, clips: (track.clips || []).map(restore) })) };
+    const videos=await Promise.all((project.videos||[]).map(restore));
+    const images=await Promise.all((project.images||[]).map(restore));
+    const audioFiles=await Promise.all((project.audioFiles||[]).map(restore));
+    const tracks=await Promise.all((project.tracks||[]).map(async track=>({...track,clips:await Promise.all((track.clips||[]).map(restore))})));
+    return { ...project, videos, images, audioFiles, tracks };
   };
   ipcMain.handle('captions:import-srt', async () => {
     const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'SubRip subtitles', extensions: ['srt'] }] });
@@ -274,7 +302,7 @@ app.whenReady().then(()=>{
     try {
       const raw = JSON.parse(await fs.promises.readFile(recoveryPath, 'utf8'));
       try { validateProjectData(raw); } catch { return { available: false }; }
-      return { available: true, project: restoreProjectMedia(raw), savedAt: raw.savedAt || null };
+      return { available: true, project: await restoreProjectMedia(raw), savedAt: raw.savedAt || null };
     } catch { return { available: false }; }
   });
   ipcMain.handle('project:save', async (_, payload, currentPath) => {
@@ -294,7 +322,7 @@ app.whenReady().then(()=>{
     if (!stat.isFile() || stat.size > MAX_PROJECT_BYTES) throw new Error('Project file is missing, invalid, or larger than 250 MB.');
     const raw = JSON.parse(await fs.promises.readFile(resolved, 'utf8'));
     validateProjectData(raw);
-    const project = restoreProjectMedia(raw);
+    const project = await restoreProjectMedia(raw);
     return { canceled: false, filePath: resolved, name: path.basename(resolved), project };
   };
   ipcMain.handle('project:open', async () => {
