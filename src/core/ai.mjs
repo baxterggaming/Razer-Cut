@@ -2,7 +2,7 @@ import { splitClipAtTime, trimClipAtTime } from './timeline.mjs';
 
 const TRACK_INDEX = { video: 0, overlay: 1, audio: 2, captions: 3 };
 
-export function validateAIPlan(plan, mediaItems = []) {
+export function validateAIPlan(plan, mediaItems = [], permissions = {}) {
   if (!plan || typeof plan !== 'object' || !Array.isArray(plan.operations)) {
     throw new Error('The AI service returned an invalid edit plan.');
   }
@@ -10,6 +10,9 @@ export function validateAIPlan(plan, mediaItems = []) {
   const allowed = new Set(['add_clip', 'caption', 'move_clip', 'color', 'remove_clip', 'fade', 'trim_clip', 'split_clip']);
   for (const op of plan.operations) {
     if (!op || !allowed.has(op.type)) throw new Error('The AI plan contains an unsupported edit operation.');
+    if (op.type === 'caption' && permissions.allowCaptions !== true) throw new Error('The AI requested captions or text that you did not ask for.');
+    if (op.type === 'add_clip' && op.track === 'overlay' && permissions.allowOverlays !== true) throw new Error('The AI requested a visual overlay that you did not ask for.');
+    if (op.type === 'add_clip' && op.track === 'video' && permissions.allowPrimaryVideo !== true) throw new Error('The AI cannot add new primary clips during an assistant edit.');
     if (op.type === 'add_clip') {
       if (!mediaIds.has(op.mediaId)) throw new Error('The AI plan references media that is not in your Media Pool.');
       if (!Object.hasOwn(TRACK_INDEX, op.track) || op.track === 'captions') throw new Error('The AI plan selected an invalid track.');
@@ -46,8 +49,8 @@ export function validateAIPlan(plan, mediaItems = []) {
   return plan;
 }
 
-export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => crypto.randomUUID()) {
-  validateAIPlan(plan, mediaItems);
+export function applyAIPlan(currentTracks, mediaItems, plan, makeId = () => crypto.randomUUID(), permissions = {}) {
+  validateAIPlan(plan, mediaItems, permissions);
   const next = currentTracks.map(track => ({ ...track, clips: [...track.clips] }));
   const mediaById = new Map(mediaItems.map(item => [item.id, item]));
   for (const op of plan.operations) {
