@@ -233,3 +233,10 @@ body{min-width:0;width:100%;overflow:hidden}
 .shorts-primary{border-color:#3489a9!important;background:#12364a;color:#bdeeff!important}
 .shorts-checklist{margin:0;padding-left:18px;color:#a6b7c7;font-size:10px;line-height:1.9}
 @media(max-height:760px){.shorts-tools{max-height:55%}}
+
+/* Timeline scrubbing and transport seeking */
+.timeline-scroll>.ruler,.timeline-scroll>.track .track-content{touch-action:none;user-select:none;cursor:ew-resize}
+.timeline-scroll>.ruler{cursor:ew-resize}
+.timeline-scroll>.track .track-content{cursor:crosshair}
+.transport-scrubber{width:clamp(110px,18vw,260px);min-width:90px;accent-color:#49c3ed;cursor:pointer}
+.transport .transport-time{min-width:105px;text-align:right;font-variant-numeric:tabular-nums}
