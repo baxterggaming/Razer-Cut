@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Aperture, AudioLines, Download, Film, Layers3, Plus, Scissors, Trash2 } from 'lucide-react';
 
-export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles=[],tracks=[],selectedClip,onSelectClip,onImportPhotos,onAddPhoto,onSplit,onTrimStart,onTrimEnd,onRippleDelete,onUpdateClip,onOpenPublish,onSetWorkspace,captionCount=0,onAddCaption,onImportSRT,onExportSRT,exportAspectRatio='16:9',onSetAspectRatio}) {
+export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles=[],tracks=[],selectedClip,onSelectClip,onImportPhotos,onAddPhoto,onSplit,onTrimStart,onTrimEnd,onRippleDelete,onUpdateClip,onOpenPublish,onSetWorkspace,captionCount=0,onAddCaption,onImportSRT,onExportSRT,exportAspectRatio='16:9',onSetAspectRatio,onApplyTransition}) {
   const [albumName,setAlbumName]=useState('My Album');
   const [albums,setAlbums]=useState([]);
   const [activeAlbum,setActiveAlbum]=useState('All Photos');
@@ -32,14 +32,18 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
     <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Edit')}><Scissors size={12}/> Open Edit Page</button><button onClick={onSplit} disabled={!selectedClip?.clipId}>Split</button><button onClick={onTrimStart} disabled={!selectedClip?.clipId}>Trim Start</button><button onClick={onTrimEnd} disabled={!selectedClip?.clipId}>Trim End</button><button onClick={onRippleDelete} disabled={!selectedClip?.clipId}><Trash2 size={12}/> Ripple Delete</button></div>
     <p className="workspace-tool-copy">Use the timeline below for precise placement. Select a clip before trimming or splitting.</p>
   </div>;
-  if(workspace==='Edit')return <div className="workspace-tool-page">
-    {header('Edit Page','PRECISION EDITING','Arrange tracks, trim clips, add titles and captions, and refine your sequence.')}
+  if(workspace==='Edit')return <div className="workspace-tool-page edit-inspector-page">
+    {header('Edit Page','PRECISION EDITING','Professional timeline controls for cutting, trimming, arranging, titles and clip fades.')}
     <div className="workspace-stat-grid"><div className="workspace-stat"><b>{videoClips.length}</b><span>Video clips</span></div><div className="workspace-stat"><b>{audioClips.length}</b><span>Audio clips</span></div><div className="workspace-stat"><b>{tracks.length}</b><span>Timeline tracks</span></div></div>
-    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Fusion')}><Layers3 size={12}/> Fusion</button><button onClick={()=>onSetWorkspace('Color')}><Aperture size={12}/> Color</button><button onClick={()=>onSetWorkspace('Fairlight')}><AudioLines size={12}/> Fairlight</button></div>
+    <div className="workspace-tool-heading"><strong>Transitions & Fades</strong><span>{selectedClip?.kind==='video'?'VIDEO SELECTED':'SELECT A VIDEO'}</span></div>
+    <p className="workspace-tool-copy">Apply clip fade controls. Cross-dissolves and wipe transitions are not available yet.</p>
+    <div className="workspace-tool-actions transition-actions"><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('fadeIn')}>Fade In · 0.5s</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('fadeOut')}>Fade Out · 0.5s</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('both')}>Fade Both</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('clear')}>Clear Fades</button></div>
+    <div className="workspace-tool-heading"><strong>Creative Pages</strong><span>WORKSPACES</span></div>
+    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Cut')}><Scissors size={12}/> Cut</button><button onClick={()=>onSetWorkspace('Fusion')}><Layers3 size={12}/> Fusion</button><button onClick={()=>onSetWorkspace('Color')}><Aperture size={12}/> Color</button><button onClick={()=>onSetWorkspace('Fairlight')}><AudioLines size={12}/> Fairlight</button><button onClick={()=>onSetWorkspace('Deliver')}><Download size={12}/> Deliver</button></div>
     <p className="workspace-tool-copy">Keyboard: Space = play/pause · S = split · Delete = remove · Ctrl/Cmd+Z = undo · Ctrl/Cmd+S = save.</p>
   </div>;
   if(workspace==='Shorts')return <div className="workspace-tool-page shorts-tools">
-    {header('YouTube Shorts Studio','VERTICAL VIDEO WORKSPACE','Build short-form videos in a dedicated 9:16 workflow. Add titles and captions, reframe footage, and export a vertical MP4.')}
+    {header('YouTube Shorts Studio','VERTICAL VIDEO WORKSPACE','The program monitor above is the live vertical preview. Select footage on the timeline, play it, and check your 9:16 framing before export.')}
     <div className="shorts-format-card"><div className="shorts-format-preview"><span>9:16</span><b>SHORTS</b></div><div><strong>Vertical video</strong><small>1080 × 1920 · 30 FPS recommended</small><small>{exportAspectRatio==='9:16'?'Vertical export selected':'Select vertical format before export'}</small></div></div>
     <div className="workspace-tool-heading"><strong>Format</strong><span>CANVAS</span></div>
     <div className="workspace-tool-actions"><button className="shorts-primary" onClick={()=>onSetAspectRatio('9:16')}>Set 9:16 Vertical</button><button onClick={()=>onSetAspectRatio('16:9')}>Switch to 16:9</button><button onClick={onOpenPublish}><Download size={12}/> Export settings</button></div>
