@@ -48,7 +48,7 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
     {selectedTrackIndex!==1&&<details className="inspector-section" open><summary><span>Speed Change</span><small>CLIP PLAYBACK</small></summary>
       <label className="inspector-range">Speed<input type="range" min=".25" max="2" step=".05" value={selectedClip?.speed??1} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({speed:Number(e.target.value)})}/><b>{Number(selectedClip?.speed??1).toFixed(2)}×</b></label>
       <div className="inspector-inline-actions"><button disabled={!hasTimelineSelection} onClick={()=>onUpdateClip({speed:.5})}>50%</button><button disabled={!hasTimelineSelection} onClick={()=>onUpdateClip({speed:1})}>100%</button><button disabled={!hasTimelineSelection} onClick={()=>onUpdateClip({speed:2})}>200%</button></div>
-    </details>
+    </details>}
     {selectedTrackIndex!==1&&<details className="inspector-section" open><summary><span>Color</span><small>IMAGE ADJUSTMENTS</small></summary>
       <label className="inspector-range">Brightness<input type="range" min="-.5" max=".5" step=".01" value={selectedClip?.color?.brightness??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({color:{...(selectedClip?.color||{}),brightness:Number(e.target.value)}})}/><b>{Number(selectedClip?.color?.brightness??0).toFixed(2)}</b></label>
       <label className="inspector-range">Contrast<input type="range" min=".5" max="2" step=".01" value={selectedClip?.color?.contrast??1} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({color:{...(selectedClip?.color||{}),contrast:Number(e.target.value)}})}/><b>{Number(selectedClip?.color?.contrast??1).toFixed(2)}</b></label>
@@ -62,7 +62,7 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
       <div className="inspector-field-grid"><label>Fade In (sec)<input type="number" min="0" max="10" step=".1" value={selectedClip?.fadeIn??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({fadeIn:Math.max(0,Number(e.target.value)||0)})}/></label><label>Fade Out (sec)<input type="number" min="0" max="10" step=".1" value={selectedClip?.fadeOut??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({fadeOut:Math.max(0,Number(e.target.value)||0)})}/></label></div>
       <div className="inspector-inline-actions"><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('fadeIn')}>Fade In .5s</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('fadeOut')}>Fade Out .5s</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('both')}>Both</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('clear')}>Clear</button></div>
       <p className="inspector-note">Clip fades are supported. Cross-dissolves, wipes and other full transitions still require the effects engine.</p>
-    </details>
+    </details>}
     <div className="inspector-footer-actions"><button disabled={!selectedClip?.clipId} onClick={onSplit}>Split at Playhead</button><button disabled={!selectedClip?.clipId} onClick={onRippleDelete}>Ripple Delete</button><button onClick={onAddCaption}>Add Title</button></div>
   </div>;
   if(workspace==='Shorts')return <div className="workspace-tool-page shorts-tools">
