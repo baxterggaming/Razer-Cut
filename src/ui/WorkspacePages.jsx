@@ -62,7 +62,7 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
       <div className="inspector-field-grid"><label>Fade In (sec)<input type="number" min="0" max="10" step=".1" value={selectedClip?.fadeIn??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({fadeIn:Math.max(0,Number(e.target.value)||0)})}/></label><label>Fade Out (sec)<input type="number" min="0" max="10" step=".1" value={selectedClip?.fadeOut??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({fadeOut:Math.max(0,Number(e.target.value)||0)})}/></label></div>
       <div className="inspector-inline-actions"><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('fadeIn')}>Fade In .5s</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('fadeOut')}>Fade Out .5s</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('both')}>Both</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('clear')}>Clear</button></div>
       <p className="inspector-note">Clip fades are supported. Cross-dissolves, wipes and other full transitions still require the effects engine.</p>
-    </details>
+    </details>}
     <div className="inspector-footer-actions"><button disabled={!selectedClip?.clipId} onClick={onSplit}>Split at Playhead</button><button disabled={!selectedClip?.clipId} onClick={onRippleDelete}>Ripple Delete</button><button onClick={onAddCaption}>Add Title</button></div>
   </div>;
   if(workspace==='Shorts')return <div className="workspace-tool-page shorts-tools">
