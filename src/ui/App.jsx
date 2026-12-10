@@ -45,7 +45,7 @@ export default function App() {
   const activeCaption=tracks[3]?.clips?.find(c=>playhead>=timelineStart(c)&&playhead<timelineEnd(c));
   const activeOverlay=tracks[1]?.clips?.find(c=>playhead>=timelineStart(c)&&playhead<timelineEnd(c)&&['image','video'].includes(c.kind));
   const overlayVideoRef=React.useRef(null);
-  const [version,setVersion]=useState('0.6.28'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[exportedFilePath,setExportedFilePath]=useState(''),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
+  const [version,setVersion]=useState('0.6.29'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[exportedFilePath,setExportedFilePath]=useState(''),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{const timer=setTimeout(()=>setShowLaunch(false),1450);return()=>clearTimeout(timer);},[]);
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
   useEffect(()=>{window.razerCut?.getRecentProjects?.().then(list=>{if(Array.isArray(list)){setRecentProjects(list);try{localStorage.setItem('razerCut.recentProjects',JSON.stringify(list));}catch{}}}).catch(()=>{});},[]);
