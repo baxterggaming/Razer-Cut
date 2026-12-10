@@ -32,15 +32,36 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
     <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Edit')}><Scissors size={12}/> Open Edit Page</button><button onClick={onSplit} disabled={!selectedClip?.clipId}>Split</button><button onClick={onTrimStart} disabled={!selectedClip?.clipId}>Trim Start</button><button onClick={onTrimEnd} disabled={!selectedClip?.clipId}>Trim End</button><button onClick={onRippleDelete} disabled={!selectedClip?.clipId}><Trash2 size={12}/> Ripple Delete</button></div>
     <p className="workspace-tool-copy">Use the timeline below for precise placement. Select a clip before trimming or splitting.</p>
   </div>;
-  if(workspace==='Edit')return <div className="workspace-tool-page edit-inspector-page">
-    {header('Edit Page','PRECISION EDITING','Professional timeline controls for cutting, trimming, arranging, titles and clip fades.')}
-    <div className="workspace-stat-grid"><div className="workspace-stat"><b>{videoClips.length}</b><span>Video clips</span></div><div className="workspace-stat"><b>{audioClips.length}</b><span>Audio clips</span></div><div className="workspace-stat"><b>{tracks.length}</b><span>Timeline tracks</span></div></div>
-    <div className="workspace-tool-heading"><strong>Transitions & Fades</strong><span>{selectedClip?.kind==='video'?'VIDEO SELECTED':'SELECT A VIDEO'}</span></div>
-    <p className="workspace-tool-copy">Apply clip fade controls. Cross-dissolves and wipe transitions are not available yet.</p>
-    <div className="workspace-tool-actions transition-actions"><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('fadeIn')}>Fade In · 0.5s</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('fadeOut')}>Fade Out · 0.5s</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('both')}>Fade Both</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('clear')}>Clear Fades</button></div>
-    <div className="workspace-tool-heading"><strong>Creative Pages</strong><span>WORKSPACES</span></div>
-    <div className="workspace-tool-actions"><button onClick={()=>onSetWorkspace('Cut')}><Scissors size={12}/> Cut</button><button onClick={()=>onSetWorkspace('Fusion')}><Layers3 size={12}/> Fusion</button><button onClick={()=>onSetWorkspace('Color')}><Aperture size={12}/> Color</button><button onClick={()=>onSetWorkspace('Fairlight')}><AudioLines size={12}/> Fairlight</button><button onClick={()=>onSetWorkspace('Deliver')}><Download size={12}/> Deliver</button></div>
-    <p className="workspace-tool-copy">Keyboard: Space = play/pause · S = split · Delete = remove · Ctrl/Cmd+Z = undo · Ctrl/Cmd+S = save.</p>
+  if(workspace==='Edit')return <div className="resolve-inspector">
+    <div className="inspector-tabs"><button className="active">Video</button><button>Audio</button><button>Effects</button></div>
+    <div className="inspector-selection"><span className="inspector-light"/><div><b>{selectedClip?.name||'No clip selected'}</b><small>{selectedClip?.kind?.toUpperCase()||'SELECT A TIMELINE CLIP'} · EDITOR INSPECTOR</small></div></div>
+    <details className="inspector-section" open><summary><span>Transform</span><small>POSITION · ZOOM · ROTATION</small></summary>
+      <div className="inspector-field-grid">
+        <label>Position X<input type="number" step="1" value={selectedClip?.x??0} disabled={!selectedClip} onChange={e=>onUpdateClip({x:Number(e.target.value)})}/></label>
+        <label>Position Y<input type="number" step="1" value={selectedClip?.y??0} disabled={!selectedClip} onChange={e=>onUpdateClip({y:Number(e.target.value)})}/></label>
+        <label>Zoom<input type="number" min="0.1" max="4" step=".01" value={selectedClip?.cropZoom??1} disabled={!selectedClip} onChange={e=>onUpdateClip({cropZoom:Number(e.target.value)||1})}/></label>
+        <label>Rotation<input type="number" step="1" value={selectedClip?.rotation??0} disabled={!selectedClip} onChange={e=>onUpdateClip({rotation:Number(e.target.value)})}/></label>
+      </div>
+      <label className="inspector-range">Anchor / opacity <input type="range" min="0" max="1" step=".01" value={selectedClip?.opacity??1} disabled={!selectedClip} onChange={e=>onUpdateClip({opacity:Number(e.target.value)})}/><b>{Math.round((selectedClip?.opacity??1)*100)}%</b></label>
+      <div className="inspector-inline-actions"><button disabled={!selectedClip} onClick={()=>onUpdateClip({x:0,y:0,cropZoom:1,rotation:0,opacity:1,flipH:false,flipV:false})}>Reset</button><button disabled={!selectedClip} onClick={()=>onUpdateClip({flipH:!selectedClip?.flipH})}>Flip H</button><button disabled={!selectedClip} onClick={()=>onUpdateClip({flipV:!selectedClip?.flipV})}>Flip V</button></div>
+    </details>
+    <details className="inspector-section" open><summary><span>Speed Change</span><small>CLIP PLAYBACK</small></summary>
+      <label className="inspector-range">Speed <input type="range" min=".25" max="2" step=".05" value={selectedClip?.speed??1} disabled={!selectedClip} onChange={e=>onUpdateClip({speed:Number(e.target.value)})}/><b>{Number(selectedClip?.speed??1).toFixed(2)}×</b></label>
+      <div className="inspector-inline-actions"><button disabled={!selectedClip} onClick={()=>onUpdateClip({speed:.5})}>50%</button><button disabled={!selectedClip} onClick={()=>onUpdateClip({speed:1})}>100%</button><button disabled={!selectedClip} onClick={()=>onUpdateClip({speed:2})}>200%</button></div>
+    </details>
+    <details className="inspector-section" open><summary><span>Compositing</span><small>BLEND · OPACITY</small></summary>
+      <label className="inspector-range">Opacity <input type="range" min="0" max="1" step=".01" value={selectedClip?.opacity??1} disabled={!selectedClip} onChange={e=>onUpdateClip({opacity:Number(e.target.value)})}/><b>{Math.round((selectedClip?.opacity??1)*100)}%</b></label>
+      <label className="inspector-select">Composite mode<select disabled={!selectedClip} value={selectedClip?.blendMode??'normal'} onChange={e=>onUpdateClip({blendMode:e.target.value})}><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option></select></label>
+    </details>
+    <details className="inspector-section" open><summary><span>Audio</span><small>CLIP LEVEL</small></summary>
+      <label className="inspector-range">Volume <input type="range" min="0" max="2" step=".01" value={selectedClip?.volume??1} disabled={!selectedClip} onChange={e=>onUpdateClip({volume:Number(e.target.value)})}/><b>{Math.round((selectedClip?.volume??1)*100)}%</b></label>
+      <label className="inspector-range">Source audio <input type="range" min="0" max="1" step=".01" value={selectedClip?.sourceAudioVolume??1} disabled={!selectedClip} onChange={e=>onUpdateClip({sourceAudioVolume:Number(e.target.value)})}/><b>{Math.round((selectedClip?.sourceAudioVolume??1)*100)}%</b></label>
+    </details>
+    <details className="inspector-section" open><summary><span>Transitions</span><small>CLIP FADES</small></summary>
+      <div className="inspector-inline-actions"><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('fadeIn')}>Fade In</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('fadeOut')}>Fade Out</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('both')}>Both</button><button disabled={selectedClip?.kind!=='video'} onClick={()=>onApplyTransition('clear')}>Clear</button></div>
+      <p className="inspector-note">Clip fades are available. Full transition effects such as cross-dissolves and wipes still need a dedicated effects engine.</p>
+    </details>
+    <div className="inspector-footer-actions"><button disabled={!selectedClip?.clipId} onClick={onSplit}>Split at Playhead</button><button disabled={!selectedClip?.clipId} onClick={onRippleDelete}>Ripple Delete</button><button onClick={onAddCaption}>Add Title</button></div>
   </div>;
   if(workspace==='Shorts')return <div className="workspace-tool-page shorts-tools">
     {header('YouTube Shorts Studio','VERTICAL VIDEO WORKSPACE','The program monitor above is the live vertical preview. Select footage on the timeline, play it, and check your 9:16 framing before export.')}
