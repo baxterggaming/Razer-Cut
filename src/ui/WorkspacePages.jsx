@@ -6,6 +6,7 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
   const [albums,setAlbums]=useState([]);
   const [activeAlbum,setActiveAlbum]=useState('All Photos');
   const [activeNode,setActiveNode]=useState('Transform');
+  const [inspectorTab,setInspectorTab]=useState('Video');
   const videoClips=useMemo(()=>tracks.flatMap((t,index)=>(t.clips||[]).filter(c=>c.kind==='video').map(c=>({...c,trackIndex:index}))),[tracks]);
   const audioClips=useMemo(()=>tracks.flatMap((t,index)=>(t.clips||[]).filter(c=>c.kind==='audio').map(c=>({...c,trackIndex:index}))),[tracks]);
   const selectedPhoto=selectedClip?.kind==='image'?selectedClip:null;
@@ -35,9 +36,9 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
     <p className="workspace-tool-copy">Use the timeline below for precise placement. Select a clip before trimming or splitting.</p>
   </div>;
   if(workspace==='Edit')return <div className="resolve-inspector">
-    <div className="inspector-tabs"><button className="active">Video</button><button>Audio</button><button>Effects</button></div>
+    <div className="inspector-tabs" role="tablist" aria-label="Inspector sections"><button role="tab" aria-selected={inspectorTab==='Video'} className={inspectorTab==='Video'?'active':''} onClick={()=>setInspectorTab('Video')}>Video</button><button role="tab" aria-selected={inspectorTab==='Audio'} className={inspectorTab==='Audio'?'active':''} onClick={()=>setInspectorTab('Audio')}>Audio</button><button role="tab" aria-selected={inspectorTab==='Effects'} className={inspectorTab==='Effects'?'active':''} onClick={()=>setInspectorTab('Effects')}>Effects</button></div>
     <div className="inspector-selection"><span className="inspector-light"/><div><b>{selectedClip?.name||'No clip selected'}</b><small>{selectedClip?.kind?.toUpperCase()||'SELECT A TIMELINE CLIP'} · {selectedTrackIndex>=0?'TRACK '+(selectedTrackIndex+1):'SOURCE MEDIA'}</small></div></div>
-    <details className="inspector-section" open><summary><span>Transform</span><small>ZOOM · ROTATION · FLIP</small></summary>
+    {inspectorTab==='Video'&&<><details className="inspector-section" open><summary><span>Transform</span><small>ZOOM · ROTATION · FLIP</small></summary>
       <div className="inspector-field-grid">
         <label>Zoom<input type="number" min=".1" max="4" step=".01" value={selectedClip?(selectedTrackIndex===1?(selectedClip.scale??1):(selectedClip.cropZoom??1)):1} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip(selectedTrackIndex===1?{scale:Number(e.target.value)||1}:{cropZoom:Number(e.target.value)||1})}/></label>
         {selectedTrackIndex!==1&&<label>Rotation<input type="number" step="1" value={selectedClip?.rotation??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({rotation:Number(e.target.value)})}/></label>}
@@ -55,10 +56,10 @@ export default function WorkspacePages({workspace,photos=[],videos=[],audioFiles
       <label className="inspector-range">Saturation<input type="range" min="0" max="2" step=".01" value={selectedClip?.color?.saturation??1} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({color:{...(selectedClip?.color||{}),saturation:Number(e.target.value)}})}/><b>{Number(selectedClip?.color?.saturation??1).toFixed(2)}</b></label>
       <div className="inspector-inline-actions"><button disabled={!hasTimelineSelection} onClick={()=>onUpdateClip({color:{brightness:0,contrast:1,saturation:1,temperature:0,hue:0}})}>Reset Grade</button></div>
     </details>}
-    <details className="inspector-section" open><summary><span>Audio</span><small>CLIP LEVEL</small></summary>
+    </>}{inspectorTab==='Audio'&&<details className="inspector-section" open><summary><span>Audio</span><small>CLIP LEVEL</small></summary>
       {selectedClip?.kind==='audio'?<label className="inspector-range">Volume<input type="range" min="0" max="2" step=".01" value={selectedClip?.volume??1} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({volume:Number(e.target.value)})}/><b>{Math.round((selectedClip?.volume??1)*100)}%</b></label>:<label className="inspector-range">Source audio<input type="range" min="0" max="1" step=".01" value={selectedClip?.sourceAudioVolume??1} disabled={!hasTimelineSelection||selectedClip.kind!=='video'||selectedTrackIndex===1} onChange={e=>onUpdateClip({sourceAudioVolume:Number(e.target.value)})}/><b>{Math.round((selectedClip?.sourceAudioVolume??1)*100)}%</b></label>}
     </details>
-    {selectedTrackIndex!==1&&<details className="inspector-section" open><summary><span>Transitions</span><small>CLIP FADES</small></summary>
+    {inspectorTab==='Effects'&&selectedTrackIndex!==1&&<details className="inspector-section" open><summary><span>Transitions</span><small>CLIP FADES</small></summary>
       <div className="inspector-field-grid"><label>Fade In (sec)<input type="number" min="0" max="10" step=".1" value={selectedClip?.fadeIn??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({fadeIn:Math.max(0,Number(e.target.value)||0)})}/></label><label>Fade Out (sec)<input type="number" min="0" max="10" step=".1" value={selectedClip?.fadeOut??0} disabled={!hasTimelineSelection} onChange={e=>onUpdateClip({fadeOut:Math.max(0,Number(e.target.value)||0)})}/></label></div>
       <div className="inspector-inline-actions"><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('fadeIn')}>Fade In .5s</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('fadeOut')}>Fade Out .5s</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('both')}>Both</button><button disabled={!hasTimelineSelection} onClick={()=>onApplyTransition('clear')}>Clear</button></div>
       <p className="inspector-note">Clip fades are supported. Cross-dissolves, wipes and other full transitions still require the effects engine.</p>
