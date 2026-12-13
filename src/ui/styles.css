@@ -1178,3 +1178,51 @@ button,input,select,textarea{font:inherit}
  .center-panel>.timeline{min-height:145px!important}
  .track{height:34px!important;min-height:34px!important}
 }
+
+
+/* Razer Cut 0.11.0 — rebuilt readable editing room */
+.app-shell{background:#0b0f14;color:#e6edf5}
+.titlebar{height:48px;background:#111821;border-color:#273342}
+.editor-menu-bar{height:40px;min-height:40px;background:#151e29;border-color:#293747}
+.editor-menu-actions button{height:29px;padding:5px 11px;border-radius:5px;background:#1c2936;border-color:#34475a;font-size:11px;color:#d9e4ef}
+.editor-menu-actions button:hover:not(:disabled){border-color:#46b9e8;color:#8cddff}
+.workspace{min-height:0;background:#0b1119}
+.editor-sidebar{width:260px;min-width:260px;flex:0 0 260px;background:#111a24;border-color:#2a3949;padding:15px 13px}
+.editor-sidebar .panel-heading h3{font-size:16px}
+.editor-sidebar .tabs button{font-size:11px;min-height:40px}
+.editor-sidebar .import-button{min-height:40px;font-size:11px;border-radius:6px}
+.media-tools input,.media-tools select,.media-tools button{font-size:10px;min-height:32px}
+.media-item{padding:9px 6px;gap:10px}
+.media-info b{font-size:11px}.media-info small{font-size:10px}
+.media-thumb{width:48px;height:34px}
+.center-panel{background:#0b1119}
+.viewer-toolbar{height:52px;border-color:#293747;background:#101923}
+.viewer-toolbar-project b{font-size:12px}.viewer-toolbar-project small{font-size:10px}
+.viewer-controls{font-size:11px;gap:16px}
+.monitor-deck{grid-template-columns:minmax(0,.82fr) minmax(0,1.5fr);gap:10px;padding:12px 286px 12px 12px}
+.source-monitor,.program-monitor{background:#070b10;border:1px solid #2c3a49;border-radius:5px}
+.monitor-label{height:32px;min-height:32px;background:#172330;border-color:#2c3a49;padding:0 11px}
+.monitor-label b{font-size:10px;letter-spacing:1px}
+.monitor-label span{font-size:10px}
+.source-actions{height:36px;min-height:36px;background:#111a24;border-color:#2c3a49}
+.source-actions button{font-size:10px;padding:5px 10px;border-radius:4px;background:#1b2a38;border-color:#3b5368}
+.preview{border-radius:0;border:0;background:#05080c}
+.preview-video,.preview-image{object-fit:contain}
+.timeline{height:270px;min-height:230px;background:#101720;border-color:#2b3948;padding:12px 14px}
+.timeline-title b{font-size:12px}
+.timeline-actions{flex-wrap:wrap;max-width:78%;justify-content:flex-end}
+.timeline-actions button{font-size:10px;padding:7px 9px;border-radius:5px;background:#172330;border-color:#34485b;color:#d0dce8}
+.timeline-actions button:hover:not(:disabled){border-color:#48bce9;color:#9ce4ff}
+.ruler{font-size:10px;height:22px;border-color:#344253}
+.track{height:42px;border-color:#293747}
+.track-label{font-size:10px}
+.clip{height:31px;top:5px;font-size:10px;padding:8px 9px;border-radius:4px}
+.workspace-nav-top{height:50px;background:#111a24;border-color:#293747;padding:0 12px}
+.workspace-nav-top button{min-width:98px;font-size:11px}
+.workspace-nav-top button.current{color:#75d6ff;border-color:#49bde9;background:#173146}
+.inspector-panel{background:#111a24;border-color:#314457}
+.inspector-heading b{font-size:15px}
+.inspector-panel label,.inspector-panel input,.inspector-panel button{font-size:11px}
+.statusbar{background:#111821;border-color:#293747;font-size:10px}
+@media(max-width:1250px){.editor-sidebar{width:225px;min-width:225px;flex-basis:225px}.monitor-deck{padding-right:265px}.timeline-actions{max-width:72%}}
+@media(max-height:760px){.timeline{height:235px;min-height:205px}.monitor-deck{min-height:130px}}
