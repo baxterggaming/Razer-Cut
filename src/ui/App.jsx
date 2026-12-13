@@ -55,7 +55,7 @@ export default function App() {
   const activeCaption=tracks[3]?.clips?.find(c=>playhead>=timelineStart(c)&&playhead<timelineEnd(c));
   const activeOverlay=tracks[1]?.clips?.find(c=>playhead>=timelineStart(c)&&playhead<timelineEnd(c)&&['image','video'].includes(c.kind));
   const overlayVideoRef=React.useRef(null);
-  const [version,setVersion]=useState('0.9.1'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[exportedFilePath,setExportedFilePath]=useState(''),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
+  const [version,setVersion]=useState('0.10.1'),[exporting,setExporting]=useState(false),[exportProgress,setExportProgress]=useState(0),[exportedFilePath,setExportedFilePath]=useState(''),[projectPath,setProjectPath]=useState(null),[projectName,setProjectName]=useState('Untitled Project');
   useEffect(()=>{const timer=setTimeout(()=>setShowLaunch(false),1450);return()=>clearTimeout(timer);},[]);
   useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
   useEffect(()=>{window.razerCut?.getRecentProjects?.().then(list=>{if(Array.isArray(list)){setRecentProjects(list);try{localStorage.setItem('razerCut.recentProjects',JSON.stringify(list));}catch{}}}).catch(()=>{});},[]);
@@ -88,11 +88,34 @@ export default function App() {
     if(!playing||selectedClip?.kind!=='video')return;
     const video=previewRef.current;
     if(!video)return;
-    const sourceStart=Number(selectedClip.start)||0;
-    const offset=Math.max(0,playhead-timelineStart(selectedClip));
-    try{video.currentTime=sourceStart+offset*(Number(selectedClip.speed)||1);video.playbackRate=Number(selectedClip.speed)||1;video.volume=Math.max(0,Math.min(1,Number(selectedClip.sourceAudioVolume??1)));}catch{}
-    video.play().catch(()=>setPlaying(false));
+    let started=false;
+    const seekAndPlay=()=>{
+      if(started||!video.isConnected||video.readyState<2)return;
+      started=true;
+      const sourceStart=Number(selectedClip.start)||0;
+      const offset=Math.max(0,playhead-timelineStart(selectedClip));
+      const speed=Math.max(0.5,Math.min(2,Number(selectedClip.speed)||1));
+      try{
+        video.currentTime=sourceStart+offset*speed;
+        video.playbackRate=speed;
+        video.volume=Math.max(0,Math.min(1,Number(selectedClip.sourceAudioVolume??1)));
+      }catch{}
+      video.play().catch(()=>setPlaying(false));
+    };
+    if(video.readyState>=2)seekAndPlay();
+    else video.addEventListener('canplay',seekAndPlay,{once:true});
+    return()=>video.removeEventListener('canplay',seekAndPlay);
   },[selectedClip?.clipId,playing]);
+  useEffect(()=>{
+    if(playing||selectedClip?.kind!=='video')return;
+    const video=previewRef.current;
+    if(!video||video.readyState<1)return;
+    const speed=Math.max(0.5,Math.min(2,Number(selectedClip.speed)||1));
+    const target=(Number(selectedClip.start)||0)+Math.max(0,playhead-timelineStart(selectedClip))*speed;
+    if(Math.abs(video.currentTime-target)>0.04){
+      try{video.currentTime=target;}catch{}
+    }
+  },[playhead,selectedClip?.clipId,playing]);
   useEffect(()=>{
     const overlay=overlayVideoRef.current;
     if(!overlay||activeOverlay?.kind!=='video')return;
