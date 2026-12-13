@@ -11,7 +11,7 @@ export default function App(){
  const [projectName,setProjectName]=useState('Untitled Project'),[projectPath,setProjectPath]=useState(null),[status,setStatus]=useState('Ready'),[busy,setBusy]=useState(false);
  const [zoom,setZoom]=useState(1),[tab,setTab]=useState('Video'),[resolution,setResolution]=useState('1080p'),[quality,setQuality]=useState('balanced'),[aspect,setAspect]=useState('16:9'),[inspectorTab,setInspectorTab]=useState('Video');
  const [history,setHistory]=useState([]),[future,setFuture]=useState([]),[version,setVersion]=useState('0.12.0');
- const videoRef=useRef(null),scrubRef=useRef(false);
+ const videoRef=useRef(null),audioRefs=useRef(new Map()),scrubRef=useRef(false);
  const duration=useMemo(()=>Math.max(10,sequenceDuration(tracks)+5),[tracks]);
  const selectedTrack=selected?.clipId?tracks.findIndex(t=>t.clips.some(c=>c.clipId===selected.clipId)):-1;
  const activeVideo=findVideoAtTime(tracks,playhead);
@@ -20,6 +20,7 @@ export default function App(){
  const updateStatus=useCallback(v=>setStatus(v),[]);
  useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
  useEffect(()=>{if(!playing||!currentVideo)return;const el=videoRef.current;if(!el)return;const target=(Number(currentVideo.start)||0)+Math.max(0,playhead-timelineStart(currentVideo))*(Number(currentVideo.speed)||1);const go=()=>{try{el.currentTime=target;el.playbackRate=Number(currentVideo.speed)||1;el.play().catch(()=>setPlaying(false));}catch{}};if(el.readyState>=2)go();else{el.addEventListener('canplay',go,{once:true});return()=>el.removeEventListener('canplay',go);}},[playing,currentVideo?.clipId,currentVideo?.url]);
+ useEffect(()=>{const audioClips=tracks.filter(t=>t.kind==='audio').flatMap(t=>t.clips);for(const clip of audioClips){const el=audioRefs.current.get(clip.clipId);if(!el)continue;const start=timelineStart(clip),end=timelineEnd(clip),active=playing&&playhead>=start&&playhead<end;if(!active){el.pause();continue;}const target=(Number(clip.start)||0)+Math.max(0,playhead-start)*(Number(clip.speed)||1);const begin=()=>{try{if(Math.abs(el.currentTime-target)>.4)el.currentTime=target;el.playbackRate=Number(clip.speed)||1;el.volume=clip.muted?0:clamp(Number(clip.volume??1),0,1);el.play().catch(()=>{});}catch{}};if(el.readyState>=1)begin();else{el.addEventListener('loadedmetadata',begin,{once:true});}}return()=>{for(const el of audioRefs.current.values())el.pause();};},[playing,playhead,tracks]);
  useEffect(()=>{if(playing||!currentVideo)return;const el=videoRef.current;if(!el||el.readyState<1)return;const target=(Number(currentVideo.start)||0)+Math.max(0,playhead-timelineStart(currentVideo))*(Number(currentVideo.speed)||1);try{if(Math.abs(el.currentTime-target)>.06)el.currentTime=target;}catch{}},[playhead,playing,currentVideo?.clipId]);
  useEffect(()=>{const onKey=e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;if(e.code==='Space'){e.preventDefault();setPlaying(v=>!v);}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveProject();}if(e.key.toLowerCase()==='s'){e.preventDefault();splitSelected();}if(e.key==='Delete'||e.key==='Backspace'){if(selected?.clipId)deleteSelected();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);});
  function apply(next){setHistory(h=>[...h.slice(-39),tracks]);setFuture([]);setTracks(next);if(selected?.clipId){const found=next.flatMap(t=>t.clips).find(c=>c.clipId===selected.clipId);if(found)setSelected(found);}}
@@ -57,6 +58,7 @@ export default function App(){
     <div className="rc-export-settings"><small>EXPORT SETTINGS</small><label>Resolution<select value={resolution} onChange={e=>setResolution(e.target.value)}><option>1080p</option><option>720p</option></select></label><label>Aspect ratio<select value={aspect} onChange={e=>setAspect(e.target.value)}><option>16:9</option><option>9:16</option><option>1:1</option></select></label><label>Quality<select value={quality} onChange={e=>setQuality(e.target.value)}><option value="draft">Draft</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><button className="rc-export-wide" disabled={busy} onClick={exportTimeline}><Download size={14}/> Render MP4</button></div>
    </aside>
   </div>
+  <div className="rc-audio-deck" aria-hidden="true">{tracks.filter(t=>t.kind==='audio').flatMap(t=>t.clips).map(c=><audio key={c.clipId} ref={el=>{if(el)audioRefs.current.set(c.clipId,el);else audioRefs.current.delete(c.clipId);}} src={c.url} preload="auto"/>)}</div>
   <footer className="rc-status"><span><i/> {status}</span><span>{fmt(playhead)} · {fmt(sequenceDuration(tracks))} sequence</span><span>RAZER CUT {version} · BLUFPS</span></footer>
  </div>;
 }
