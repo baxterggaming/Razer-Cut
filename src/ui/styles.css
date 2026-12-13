@@ -12,3 +12,5 @@ body{min-width:0}
 @media(max-width:1000px){.rc-main{grid-template-columns:190px minmax(320px,1fr) 210px}}
 
 .rc-timeline-canvas{position:relative;min-width:100%;height:100%}
+
+.rc-audio-deck{display:none}
