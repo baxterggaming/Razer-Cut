@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePlan, parseModelPlanWithRetry, normalizeTargetDuration } from '../ai-service/src/index.js';
+import { validatePlan, parseModelPlanWithRetry, normalizeTargetDuration, buildAutoCaptionOperations } from '../ai-service/src/index.js';
 
 test('AI service preserves valid trim and split operations for existing clips', () => {
   const plan = {
@@ -104,8 +104,6 @@ test('AI service leaves an unspecified target duration unset and clamps explicit
   assert.equal(normalizeTargetDuration(3), 10);
 });
 
-
-import { buildAutoCaptionOperations } from '../ai-service/src/index.js';
 
 test('automatic captions are clipped to selected source ranges and remapped to timeline time', () => {
   const operations = [
