@@ -46,10 +46,12 @@ export function buildAutoCaptionOperations(videoOperations, transcriptions) {
     const sourceEnd = Number(op.sourceEnd) || 0;
     const timelineStart = Number(op.timelineStart) || 0;
     for (const segment of transcript.segments || []) {
-      const start = Math.max(sourceStart, Number(segment.start) || 0);
-      const end = Math.min(sourceEnd, Number(segment.end) || 0);
+      const segmentStart = Number(segment.start) || 0;
+      const segmentEnd = Number(segment.end) || 0;
+      const start = Math.max(sourceStart, segmentStart);
+      const end = Math.min(sourceEnd, segmentEnd);
       const words = String(segment.text || '').trim().split(/\\s+/).filter(Boolean);
-      if (end <= start || !words.length) continue;
+      if (end <= start || !words.length || end - start < (segmentEnd - segmentStart) * 0.7) continue;
       const chunks = [];
       for (let i = 0; i < words.length; i += 7) chunks.push(words.slice(i, i + 7).join(' '));
       const span = end - start;
