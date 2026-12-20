@@ -103,3 +103,27 @@ test('AI service leaves an unspecified target duration unset and clamps explicit
   assert.equal(normalizeTargetDuration(300), 180);
   assert.equal(normalizeTargetDuration(3), 10);
 });
+
+
+import { buildAutoCaptionOperations } from '../ai-service/src/index.js';
+
+test('automatic captions are clipped to selected source ranges and remapped to timeline time', () => {
+  const operations = [
+    { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 0, sourceStart: 10, sourceEnd: 20 },
+    { type: 'add_clip', mediaId: 'video-1', track: 'video', timelineStart: 10, sourceStart: 30, sourceEnd: 40 }
+  ];
+  const captions = buildAutoCaptionOperations(operations, [{
+    mediaId: 'video-1',
+    segments: [
+      { start: 8, end: 12, text: 'Earlier words that should be clipped' },
+      { start: 13, end: 16, text: 'This is the selected spoken moment' },
+      { start: 34, end: 37, text: 'This belongs to the second selected moment' },
+      { start: 42, end: 44, text: 'Outside the selected source range' }
+    ]
+  }]);
+  assert.equal(captions.length, 2);
+  assert.equal(captions[0].timelineStart, 3);
+  assert.equal(captions[1].timelineStart, 14);
+  assert.equal(captions[0].text, 'This is the selected spoken moment');
+  assert.equal(captions[1].text, 'This belongs to the second selected moment');
+});

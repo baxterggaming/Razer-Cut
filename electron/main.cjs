@@ -381,6 +381,7 @@ app.whenReady().then(()=>{
     const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'razer-cut-ai-'));
     const frameBuffers = [];
     const visualSamples = [];
+    const audioReferences = [];
     try {
       for (const item of mediaToInspect) {
         if (frameBuffers.length >= 16) break;
@@ -410,6 +411,25 @@ app.whenReady().then(()=>{
           }
         }
       }
+      if (request.allowCaptions === true) {
+        let audioBytesTotal = 0;
+        for (const item of mediaToInspect.filter(entry => entry.kind === 'video').slice(0, 4)) {
+          const source = mediaFiles.get(item.id);
+          if (!source || !fs.existsSync(source) || audioBytesTotal >= 9 * 1024 * 1024) continue;
+          const output = path.join(tempDir, 'audio-' + audioReferences.length + '.mp3');
+          const audioDuration = Math.min(600, Math.max(1, Number(item.duration) || 600));
+          try {
+            await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-t', String(audioDuration), '-i', source, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', '-f', 'mp3', '-y', output]);
+            if (!fs.existsSync(output)) continue;
+            const stat = await fs.promises.stat(output);
+            if (!stat.size || stat.size > 4 * 1024 * 1024 || audioBytesTotal + stat.size > 9 * 1024 * 1024) continue;
+            const bytes = await fs.promises.readFile(output);
+            form.append('audioReferences', new Blob([bytes], { type: 'audio/mpeg' }), 'audio-' + item.id + '.mp3');
+            audioBytesTotal += stat.size;
+            audioReferences.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), coveredDuration: audioDuration });
+          } catch { /* Videos without an audio stream can still be clipped visually. */ }
+        }
+      }
       if (frameBuffers.length) {
         const rows = Math.ceil(frameBuffers.length / 4);
         const sheet = await require('sharp')({ create: { width: 1280, height: rows * 320, channels: 3, background: '#111722' } })
@@ -418,7 +438,7 @@ app.whenReady().then(()=>{
         if (sheet.length > 14 * 1024 * 1024) throw new Error('Visual reference contact sheet exceeds the 14 MB upload limit.');
         form.append('referenceFiles', new Blob([sheet], { type: 'image/jpeg' }), 'project-reference-contact-sheet.jpg');
       }
-      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples }));
+      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples, audioReferences }));
       let response;
       try {
         response = await fetch(target, { method: 'POST', body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });

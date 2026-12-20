@@ -36,6 +36,34 @@ export async function parseModelPlanWithRetry(env, prompt, initialResult) {
   }
 }
 
+export function buildAutoCaptionOperations(videoOperations, transcriptions) {
+  const captions = [];
+  for (const op of videoOperations) {
+    if (op?.type !== 'add_clip' || op.track !== 'video') continue;
+    const transcript = transcriptions.find(item => item.mediaId === op.mediaId);
+    if (!transcript) continue;
+    const sourceStart = Number(op.sourceStart) || 0;
+    const sourceEnd = Number(op.sourceEnd) || 0;
+    const timelineStart = Number(op.timelineStart) || 0;
+    for (const segment of transcript.segments || []) {
+      const start = Math.max(sourceStart, Number(segment.start) || 0);
+      const end = Math.min(sourceEnd, Number(segment.end) || 0);
+      const words = String(segment.text || '').trim().split(/\\s+/).filter(Boolean);
+      if (end <= start || !words.length) continue;
+      const chunks = [];
+      for (let i = 0; i < words.length; i += 7) chunks.push(words.slice(i, i + 7).join(' '));
+      const span = end - start;
+      chunks.forEach((text, index) => {
+        if (captions.length >= 120) return;
+        const chunkStart = start + span * index / chunks.length;
+        const chunkEnd = start + span * (index + 1) / chunks.length;
+        captions.push({ type: 'caption', text: text.slice(0, 180), timelineStart: timelineStart + chunkStart - sourceStart, duration: Math.max(0.35, chunkEnd - chunkStart), fontSize: 48, color: '#ffffff', backgroundColor: '#080b12', backgroundOpacity: 0.42, bold: true, align: 'center', positionY: 82, outline: 3 });
+      });
+    }
+  }
+  return captions;
+}
+
 export function normalizeTargetDuration(value) {
   return value !== null && value !== undefined && Number.isFinite(Number(value))
     ? Math.max(10, Math.min(180, Number(value)))
@@ -189,7 +217,9 @@ export default {
       return json({ error: "The AI request is missing required project information." }, 400, headers);
     }
     const files = form.getAll("referenceFiles").filter(file => file instanceof File);
+    const audioFiles = form.getAll("audioReferences").filter(file => file instanceof File);
     if (files.length > MAX_REFERENCE_IMAGES) return json({ error: "Too many visual reference frames were supplied." }, 400, headers);
+    if (audioFiles.length > 4) return json({ error: "Too many audio tracks were supplied for captioning." }, 400, headers);
     let total = 0;
     let image = null;
     for (const file of files) {
@@ -202,15 +232,38 @@ export default {
         image = "data:" + file.type + ";base64," + btoa(binary);
       }
     }
+    const audioMetadata = Array.isArray(payload.audioReferences) ? payload.audioReferences.slice(0, 4) : [];
+    const transcriptions = [];
+    if (payload.allowCaptions === true && audioFiles.length) {
+      let audioTotal = 0;
+      for (let index = 0; index < audioFiles.length; index++) {
+        const file = audioFiles[index];
+        audioTotal += file.size;
+        if (file.size > 4 * 1024 * 1024 || audioTotal > 9 * 1024 * 1024) return json({ error: "Audio for captions exceeds the 9 MB limit." }, 413, headers);
+        const metadata = audioMetadata[index] || {};
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        try {
+          const result = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: btoa(binary), task: "transcribe", vad_filter: true, condition_on_previous_text: false });
+          const segments = Array.isArray(result?.segments) ? result.segments.map(segment => ({ start: Number(segment.start), end: Number(segment.end), text: String(segment.text || "").trim().slice(0, 500) })).filter(segment => Number.isFinite(segment.start) && Number.isFinite(segment.end) && segment.end > segment.start && segment.text).slice(0, 300) : [];
+          transcriptions.push({ mediaId: String(metadata.mediaId || ""), name: String(metadata.name || file.name || ""), coveredDuration: Number(metadata.coveredDuration) || 0, segments });
+        } catch (error) {
+          const message = String(error?.message || error).replace(/[\\r\\n]+/g, " ").slice(0, 180);
+          console.error("Razer Cut caption transcription unavailable", { message });
+        }
+      }
+    }
     const safeProject = {
       task: payload.task,
       prompt: payload.prompt.slice(0, 4000),
       aspectRatio: ['9:16', '1:1'].includes(payload.aspectRatio) ? payload.aspectRatio : '16:9',
       targetDurationSeconds: normalizeTargetDuration(payload.targetDurationSeconds),
-      allowCaptions: payload.allowCaptions === true,
+      allowCaptions: false,
       allowOverlays: payload.allowOverlays === true,
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
       visualSamples: Array.isArray(payload.visualSamples) ? payload.visualSamples.slice(0, 16).map(sample => ({ mediaId: String(sample.mediaId || "").slice(0, 100), name: String(sample.name || "").slice(0, 120), timestamp: Number.isFinite(Number(sample.timestamp)) ? Number(sample.timestamp) : null })) : [],
+      speechSegments: transcriptions.flatMap(item => item.segments.map(segment => ({ mediaId: item.mediaId, name: item.name, start: segment.start, end: segment.end, text: segment.text }))).slice(0, 500),
       media: payload.media.slice(0, 80).map(item => ({ id: String(item.id).slice(0, 100), name: String(item.name).slice(0, 140), kind: String(item.kind).slice(0, 20), duration: Math.max(0, Math.min(7200, Number(item.duration) || 0)), width: Number(item.width) || 0, height: Number(item.height) || 0 })),
       timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, mediaId: String(clip.mediaId || "").slice(0, 100), name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, speed: Number(clip.speed) || 1, color: clip.color || {}, fadeIn: Number(clip.fadeIn) || 0, fadeOut: Number(clip.fadeOut) || 0, volume: Number(clip.volume ?? 1) })) : [] }))
     };
@@ -229,7 +282,7 @@ export default {
       "When aspectRatio is 16:9, edit for a normal widescreen video. When aspectRatio is 1:1, edit for a square video.",
       "For assistant_command, make concrete timeline changes that satisfy the user's request. You may trim existing clips with trim_clip (edge start/end and absolute timelineTime in seconds), split them with split_clip (absolute timelineTime in seconds), apply fade, adjust color, move clips or remove clips when requested. Use only existing clip IDs. Preserve unrelated edits and do not return an empty plan when a valid requested edit can be made.",
       "If there is no usable video, explain this and return no operations.",
-      "Only create captions or text overlays when PROJECT DATA allowCaptions is true. Never invent titles, labels, captions, subtitles, quotes or transcripts.",
+      "Do not create caption operations. Speech text and timestamps, when present, are supplied by automatic speech recognition; use them to identify spoken highlights, but never invent dialogue or subtitles. Razer Cut adds timed captions from the transcription separately.",
       "Only add image or video overlays when PROJECT DATA allowOverlays is true. Never add unrelated images, stock imagery or decorative visuals.",
       "You CAN apply simple fade transitions: use fade on existing clips with fadeIn and/or fadeOut seconds (0-10). A fade is to/from black; do not claim cross-dissolves, wipes, motion transitions, keyframes or other unsupported effects.",
       "You CAN fade audio clips using the same fade operation. Keep all fade durations within the clip's duration when known.",
@@ -271,6 +324,12 @@ export default {
       if (plan.operations.length > 0 && safePlan.operations.length === 0) {
         throw new Error("The AI suggested edits, but none matched valid clips or media in this project. Try a more specific instruction.");
       }
+      if (payload.allowCaptions === true && transcriptions.length) {
+        const autoCaptions = buildAutoCaptionOperations(safePlan.operations, transcriptions);
+        safePlan.operations.push(...autoCaptions);
+        if (autoCaptions.length) safePlan.message += " Added " + autoCaptions.length + " timed captions from detected speech.";
+      }
+      if (payload.allowCaptions === true && !transcriptions.length) safePlan.message += " Automatic captions were unavailable for this run.";
       if (visionFallback) {
         safePlan.message = "Visual reference analysis was unavailable, so this edit uses your instructions and project metadata only. " + safePlan.message;
       }
