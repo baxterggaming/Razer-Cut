@@ -125,3 +125,17 @@ test('automatic captions are clipped to selected source ranges and remapped to t
   assert.equal(captions[0].text, 'This is the selected spoken moment');
   assert.equal(captions[1].text, 'This belongs to the second selected moment');
 });
+
+
+test('automatic captions split long speech into short readable chunks', () => {
+  const captions = buildAutoCaptionOperations([
+    { type: 'add_clip', mediaId: 'video-2', track: 'video', timelineStart: 0, sourceStart: 0, sourceEnd: 8 }
+  ], [{
+    mediaId: 'video-2',
+    segments: [{ start: 1, end: 5, text: 'One two three four five six seven eight nine ten' }]
+  }]);
+  assert.equal(captions.length, 2);
+  assert.equal(captions[0].text, 'One two three four five six seven');
+  assert.equal(captions[1].text, 'eight nine ten');
+  assert.ok(captions[1].timelineStart > captions[0].timelineStart);
+});

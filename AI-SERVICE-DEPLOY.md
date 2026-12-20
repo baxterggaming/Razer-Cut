@@ -1,68 +1,54 @@
-# Free managed Razer Cut AI service
+# Razer Cut AI service
 
-Razer Cut uses Cloudflare Workers AI. Text planning uses Gemma 4 26B; visual planning uses Llama 3.2 11B Vision; optional automatic captions use Whisper Large v3 Turbo. No OpenAI API key is required. The free Workers AI allowance is limited, not unlimited.
+Razer Cut uses its managed Cloudflare Workers AI service. Customers do not need to enter model API keys, passwords, or a separate AI provider account.
 
-## Important cost guarantee
+## Models
 
-- Keep the Cloudflare account on the Workers Free plan.
-- Workers AI includes 10,000 Neurons per day at no charge. The daily allowance resets at 00:00 UTC.
-- When the free allowance is exhausted, AI requests should fail until the reset. Do not upgrade to a paid plan or add a paid billing method.
-- This is a limited free allowance, not unlimited AI. Availability and model capacity can vary.
-- The Worker itself also runs on Cloudflare's free Workers allowance.
+- Text edit planning: Gemma 4 26B.
+- Visual moment selection: Llama 3.2 11B Vision.
+- Optional automatic captions: Whisper Large v3 Turbo.
 
-Cloudflare pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+## Free usage and cost controls
 
-## Account and age
+- Keep the Cloudflare account hosting the service on the Workers Free plan.
+- Workers AI includes 10,000 Neurons per day at no charge; the allowance resets at 00:00 UTC.
+- Whisper Large v3 Turbo uses 46.63 Neurons per audio minute.
+- On Workers Free, requests stop when the daily allowance is exhausted. Do not upgrade the account or enable paid overages.
+- AI availability and model capacity can vary. Free usage is limited, not unlimited.
 
-An adult account owner should handle Cloudflare account setup, license acceptance, API tokens, and deployment. Do not share account passwords or API tokens in ChatGPT, GitHub, or the app's chat.
+Official pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
 
-## Deploy
+## How the desktop app works
 
-1. The adult account owner signs in to Cloudflare and keeps the account on the Workers Free plan.
-2. Install Node.js on the computer that will deploy the Worker.
-3. From the Razer Cut repository root, run:
-   `npx wrangler login`
-4. Create a long random app access token locally (do not send it to anyone), then set it as a Worker secret:
-   `npx wrangler secret put RAZER_CUT_ACCESS_TOKEN --config ai-service/wrangler.toml`
-5. Deploy:
-   `npx wrangler deploy --config ai-service/wrangler.toml`
-6. Copy the resulting `workers.dev` URL into Razer Cut > AI Edit > AI Service HTTPS Endpoint.
-7. Enter the same app access token into Razer Cut > AI Edit > Private Razer Cut Access Token. The app encrypts it using the operating system's secure storage.
+1. Import video files into Razer Cut.
+2. Choose the desired clip format and target length.
+3. Choose whether to generate automatic captions.
+4. Press **Find clips**. Razer Cut samples video frames locally. When captions are enabled, it also extracts a bounded audio sample locally and sends it to the managed AI service for speech transcription.
+5. The AI proposes source ranges. Razer Cut validates those ranges, places the selected segments on the timeline, and aligns real transcription text to the matching source ranges.
+6. Review the sequence and export the MP4.
 
-The Worker uses the Cloudflare AI binding configured in `ai-service/wrangler.toml`. It uses Gemma 4 for text planning, Llama Vision for frame analysis, and Whisper for optional speech transcription. The desktop app does not ask customers for provider API keys.
+Audio is only extracted and uploaded when the Auto captions option is enabled. The AI caption text comes from speech recognition, not from invented dialogue. Only send media you have permission to upload.
 
-## One-click GitHub deployment (optional)
+## Deployment
 
-An adult account owner can deploy the Worker from GitHub Actions instead of running Wrangler locally:
+The GitHub Actions workflow **Deploy Razer Cut AI service** deploys changes under `ai-service/` when they are merged to `main`. An adult account owner must maintain the Cloudflare deployment credentials in the repository's Actions secrets:
 
-1. Create a Cloudflare API token with the permissions Wrangler needs to deploy Workers.
-2. In the Razer-Cut GitHub repository, add these three **Actions secrets**:
-   - `CLOUDFLARE_API_TOKEN`
-   - `CLOUDFLARE_ACCOUNT_ID`
-   - `RAZER_CUT_ACCESS_TOKEN` (a long random private app token)
-3. Open **Actions → Deploy Razer Cut AI service → Run workflow**.
-4. The workflow deploys the Worker and configures the private app token as a Cloudflare Worker Secret. The deployment log shows the Worker URL.
-5. Copy that HTTPS `workers.dev` URL and the same private app token into Razer Cut's AI Edit settings.
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
 
-Do not put any of these secrets in source code, issues, pull requests, or chat. The adult account owner must still accept any required model license in Cloudflare before the first vision-model request. The deployment workflow does not add billing or enable a paid fallback.
+Do not put credentials in source code, issues, pull requests, or chat. The workflow does not add billing or switch to a paid plan.
 
-## One-time model license
+## Current limitations
 
-Before first use of the Meta Llama 3.2 models, Cloudflare may require the account owner to accept the applicable model license and acceptable-use policy. Follow Cloudflare's official setup guide: https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/
+- The AI selects highlights from sampled frames and recognized speech. It does not understand every frame or infer unsampled events.
+- Audio caption transcription is bounded to the first ten minutes of each selected source video in this version.
+- Up to four videos are considered for speech transcription per AI request, subject to upload-size limits.
+- Captions may be unavailable if a source has no audio, speech recognition returns no segments, or the free daily AI allowance is exhausted.
+- The first AI output is a single editable highlight sequence, not separate independent export files for each highlight.
+- Advanced motion tracking, automatic speaker tracking, and complex transitions are not included yet.
 
-## Current free-tier safeguards and limitations
+## Official references
 
-- The Worker calls one hosted model per AI request. Text-only assistant commands use the smaller 3B model; reference-based requests use the 11B vision model. The desktop app builds one compact contact sheet from up to 16 sampled frames/images, prioritizing selected references. This lets the hosted vision model compare multiple visual moments while keeping the upload to one image.
-- The model may return malformed JSON; Razer Cut validates the edit plan and rejects unsupported or invalid operations.
-- Free daily quota exhaustion returns a clear error. The app does not switch to a paid provider or automatically upgrade.
-- Optional automatic captions are generated from Whisper speech transcription, then aligned to the selected source ranges. Captions are not invented by the edit-planning model. Whisper uses 46.63 Neurons per audio minute; keep the account on Workers Free to ensure requests stop when the 10,000-Neuron daily allowance is exhausted rather than enabling paid overages.
-- B-roll is returned as search suggestions, not automatically downloaded stock footage.
-- Transitions, keyframes, full compositing and overlay export are not yet supported by the current timeline engine.
-- Reference URLs are context only. Import a reference video locally for a sampled still frame to be sent.
-- Local project media previews are sent to Cloudflare for analysis when AI Edit runs. Only send media you have permission to upload.
-
-## Useful links
-
-- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
-- Llama 3.2 Vision setup: https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/
-- Cloudflare Workers AI model: https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/
+- Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Whisper Large v3 Turbo: https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/
+- Llama 3.2 Vision: https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/
