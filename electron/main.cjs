@@ -50,6 +50,21 @@ function detectAudio(file) {
     child.on('close', () => resolve(/\bAudio:/i.test(output)));
   });
 }
+function probeMediaDuration(file) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(getFfmpegPath(), ['-hide_banner', '-i', file], { windowsHide: true });
+    let output = '';
+    child.stderr.on('data', chunk => { output += chunk.toString(); if (output.length > 24000) output = output.slice(-24000); });
+    child.on('error', reject);
+    child.on('close', () => {
+      const match = output.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/i);
+      if (!match) return reject(new Error('FFmpeg could not determine the media duration.'));
+      const duration = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+      if (!Number.isFinite(duration) || duration <= 0) return reject(new Error('Media duration is invalid.'));
+      resolve(duration);
+    });
+  });
+}
 function runFfmpeg(args, onSpawn = null) {
   return new Promise((resolve,reject)=>{
     const ffmpegPath=getFfmpegPath();
@@ -78,7 +93,7 @@ app.whenReady().then(()=>{
     previewFiles.set(id,output);
     return output;
   }
-  ipcMain.handle('media:relink',async(_,id,kind)=>{
+  ipcMain.handle('media:metadata', async (_, id, kind) => {\n    if (typeof id !== 'string' || !id) throw new Error('Invalid media reference.');\n    const file = mediaFiles.get(id);\n    if (!file || !fs.existsSync(file)) throw new Error('Media source is unavailable. Please re-import it.');\n    if (kind === 'image') return { duration: 5 };\n    return { duration: await probeMediaDuration(kind === 'video' ? (previewFiles.get(id) || file) : file) };\n  });\n  ipcMain.handle('media:relink',async(_,id,kind)=>{
     if(typeof id!=='string'||!id)throw new Error('Invalid media reference.');
     const filters=kind==='image'?[{name:'Images',extensions:['png','jpg','jpeg','webp','gif','bmp']}]:kind==='audio'?[{name:'Audio',extensions:['mp3','wav','m4a','aac','flac','ogg']}]:[{name:'Videos',extensions:['mp4','mov','mkv','webm','m4v','avi']}];
     const result=await dialog.showOpenDialog(win,{title:'Relink missing media',properties:['openFile'],filters});
