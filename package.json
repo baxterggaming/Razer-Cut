@@ -95,7 +95,7 @@
       "category": "public.app-category.video",
       "icon": "build/icon.icns",
       "artifactName": "${productName}-${version}-mac-universal.${ext}",
-      "x64ArchFiles": "{Contents/Resources/resources/ffmpeg/**/ffmpeg,Contents/Resources/app.asar.unpacked/node_modules/@img/sharp-darwin-*/**/*.node}"
+      "x64ArchFiles": "{Contents/Resources/resources/ffmpeg/**/ffmpeg,Contents/Resources/app.asar.unpacked/node_modules/@img/**}"
     },
     "publish": [
       {
