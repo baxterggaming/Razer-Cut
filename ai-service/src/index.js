@@ -50,7 +50,7 @@ export function buildAutoCaptionOperations(videoOperations, transcriptions) {
       const segmentEnd = Number(segment.end) || 0;
       const start = Math.max(sourceStart, segmentStart);
       const end = Math.min(sourceEnd, segmentEnd);
-      const words = String(segment.text || '').trim().split(/\\s+/).filter(Boolean);
+      const words = String(segment.text || '').trim().split(/\s+/).filter(Boolean);
       if (end <= start || !words.length || end - start < (segmentEnd - segmentStart) * 0.7) continue;
       const chunks = [];
       for (let i = 0; i < words.length; i += 7) chunks.push(words.slice(i, i + 7).join(' '));
@@ -110,7 +110,7 @@ export function validatePlan(plan, mediaIds, clipIds, safeMediaById, permissions
     if (op.type === "trim_clip") return { type: "trim_clip", clipId: op.clipId, edge: op.edge, timelineTime: Number(op.timelineTime) };
     if (op.type === "split_clip") return { type: "split_clip", clipId: op.clipId, timelineTime: Number(op.timelineTime) };
     if (op.type === "caption") return {
-      type: "caption", text: op.text.slice(0, 500),
+      type: "caption", text: op.text.slice(0, 180),
       timelineStart: Math.max(0, Number(op.timelineStart) || 0),
       duration: Math.max(0.2, Math.min(30, Number(op.duration) || 2)),
       fontSize: Math.max(24, Math.min(96, Number(op.fontSize) || 54)),
@@ -251,7 +251,7 @@ export default {
           const segments = Array.isArray(result?.segments) ? result.segments.map(segment => ({ start: Number(segment.start), end: Number(segment.end), text: String(segment.text || "").trim().slice(0, 500) })).filter(segment => Number.isFinite(segment.start) && Number.isFinite(segment.end) && segment.end > segment.start && segment.text).slice(0, 300) : [];
           transcriptions.push({ mediaId: String(metadata.mediaId || ""), name: String(metadata.name || file.name || ""), coveredDuration: Number(metadata.coveredDuration) || 0, segments });
         } catch (error) {
-          const message = String(error?.message || error).replace(/[\\r\\n]+/g, " ").slice(0, 180);
+          const message = String(error?.message || error).replace(/[\r\n]+/g, " ").slice(0, 180);
           console.error("Razer Cut caption transcription unavailable", { message });
         }
       }
@@ -265,7 +265,7 @@ export default {
       allowOverlays: payload.allowOverlays === true,
       referenceUrl: typeof payload.referenceUrl === "string" ? payload.referenceUrl.slice(0, 800) : null,
       visualSamples: Array.isArray(payload.visualSamples) ? payload.visualSamples.slice(0, 16).map(sample => ({ mediaId: String(sample.mediaId || "").slice(0, 100), name: String(sample.name || "").slice(0, 120), timestamp: Number.isFinite(Number(sample.timestamp)) ? Number(sample.timestamp) : null })) : [],
-      speechSegments: transcriptions.flatMap(item => item.segments.map(segment => ({ mediaId: item.mediaId, name: item.name, start: segment.start, end: segment.end, text: segment.text }))).slice(0, 500),
+      speechSegments: transcriptions.flatMap(item => item.segments.map(segment => ({ mediaId: item.mediaId, name: item.name, start: segment.start, end: segment.end, text: segment.text }))).slice(0, 180),
       media: payload.media.slice(0, 80).map(item => ({ id: String(item.id).slice(0, 100), name: String(item.name).slice(0, 140), kind: String(item.kind).slice(0, 20), duration: Math.max(0, Math.min(7200, Number(item.duration) || 0)), width: Number(item.width) || 0, height: Number(item.height) || 0 })),
       timeline: payload.timeline.slice(0, 8).map(track => ({ name: String(track.name).slice(0, 40), clips: Array.isArray(track.clips) ? track.clips.slice(0, 150).map(clip => ({ clipId: clip.clipId, mediaId: String(clip.mediaId || "").slice(0, 100), name: String(clip.name || "").slice(0, 140), kind: clip.kind, timelineStart: Number(clip.timelineStart) || 0, duration: Number(clip.duration) || 0, start: Number(clip.start) || 0, end: Number(clip.end) || 0, speed: Number(clip.speed) || 1, color: clip.color || {}, fadeIn: Number(clip.fadeIn) || 0, fadeOut: Number(clip.fadeOut) || 0, volume: Number(clip.volume ?? 1) })) : [] }))
     };
