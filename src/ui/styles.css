@@ -14,3 +14,28 @@ body{min-width:0}
 .rc-timeline-canvas{position:relative;min-width:100%;height:100%}
 
 .rc-audio-deck{display:none}
+
+
+/* AI clipping workspace */
+.rc-ai-clipper{flex:none;margin:12px 14px 10px;padding:15px 17px 12px;border:1px solid #31515d;border-radius:8px;background:linear-gradient(115deg,#17262d,#11191e 65%,#17231f);box-shadow:0 8px 26px #0003}
+.rc-ai-heading{display:flex;align-items:center;gap:11px;margin-bottom:13px}
+.rc-ai-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:9px;background:#294754;color:#a6d8e8}
+.rc-ai-heading small{font-size:9px;letter-spacing:1.5px;color:#8eb8c6}
+.rc-ai-heading h2{margin:3px 0;font-size:16px;color:#e7f0f2}
+.rc-ai-heading p{margin:0;color:#9aaeb5;font-size:10px}
+.rc-ai-collapse{margin-left:auto;padding:6px 10px;border:1px solid #40535a;border-radius:4px;color:#b8c8ce;font-size:10px}
+.rc-ai-controls{display:grid;grid-template-columns:minmax(220px,1fr) 150px 140px 132px;align-items:end;gap:10px}
+.rc-ai-controls label{display:flex;flex-direction:column;gap:6px;color:#aebfc5;font-size:9px}
+.rc-ai-controls select,.rc-ai-controls textarea{width:100%;border:1px solid #3d525b;border-radius:5px;background:#0e1519;color:#e2ecef;padding:9px;font:11px inherit}
+.rc-ai-controls textarea{resize:vertical;min-height:54px;line-height:1.45}
+.rc-ai-controls .rc-ai-prompt-label{min-width:0}
+.rc-ai-run{height:37px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:5px;background:#367f91;color:#fff;font-size:11px;font-weight:700}
+.rc-ai-run:disabled{opacity:.55;cursor:not-allowed}
+.rc-ai-foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:#81969e;font-size:9px}
+.rc-ai-result{margin-top:9px;padding:9px 11px;border-radius:5px;background:#172d25;color:#a9d7b8;font-size:10px;line-height:1.45}
+.rc-ai-hint{margin-top:8px;color:#8ea2aa;font-size:9px;line-height:1.5}
+.rc-ai-reopen{margin:8px 14px 0;display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #31515d;border-radius:5px;background:#17262d;color:#a6d8e8;font-size:10px}
+.rc-ai-spinner{width:12px;height:12px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:rc-ai-spin .8s linear infinite}
+@keyframes rc-ai-spin{to{transform:rotate(360deg)}}
+@media(max-width:1000px){.rc-ai-controls{grid-template-columns:minmax(180px,1fr) 130px 120px 120px}.rc-ai-foot{flex-wrap:wrap}}
+@media(max-width:760px){.rc-ai-controls{grid-template-columns:1fr 1fr}.rc-ai-controls .rc-ai-prompt-label{grid-column:1/-1}.rc-ai-run{grid-column:1/-1}}
