@@ -299,7 +299,6 @@ export default function App() {
                     onTimeUpdate={event => {
                       if (event.currentTarget.currentTime >= currentClip.end - 0.08) advanceClip();
                     }}
-                    onEnded={advanceClip}
                   />
                 ) : <div className="preview-empty"><Film size={28} /><span>Preview your selected clips</span></div>}
               </div>
