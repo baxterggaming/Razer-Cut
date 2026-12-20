@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Aperture, Download, FileVideo, Film, Plus, Scissors, Upload, X } from 'lucide-react';
+import { Aperture, CheckCircle2, Download, FileVideo, Film, Plus, RefreshCw, Scissors, Upload, X } from 'lucide-react';
 import { applyAIPlan } from '../core/ai.mjs';
 
 const emptyTracks = () => [
@@ -25,6 +25,8 @@ export default function App() {
   const [previewIndex, setPreviewIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [version, setVersion] = useState('');
+  const [updateState, setUpdateState] = useState({ status: 'idle' });
+  const [updateBusy, setUpdateBusy] = useState(false);
   const previewRef = useRef(null);
 
   const currentClip = clips[previewIndex] || null;
@@ -32,7 +34,43 @@ export default function App() {
 
   useEffect(() => {
     window.razerCut?.getVersion?.().then(setVersion).catch(() => {});
+    window.razerCut?.getUpdateState?.().then(state => { if (state) setUpdateState(state); }).catch(() => {});
+    const unsubscribe = window.razerCut?.onUpdateStatus?.(state => {
+      if (state) setUpdateState(state);
+      if (state?.status === 'error') setStatus('Update error: ' + (state.message || 'Could not update Razer Cut.'));
+      if (state?.status === 'downloaded') setStatus('Update downloaded. Restart Razer Cut to install it.');
+    });
+    return () => unsubscribe?.();
   }, []);
+
+  async function checkForUpdates() {
+    if (updateBusy) return;
+    setUpdateBusy(true); setUpdateState({ status: 'checking' });
+    try { await window.razerCut?.checkForUpdates?.(); }
+    catch (error) { setUpdateState({ status: 'error', message: error?.message || 'Update check failed.' }); }
+    finally { setUpdateBusy(false); }
+  }
+
+  async function downloadUpdate() {
+    if (updateBusy) return;
+    setUpdateBusy(true);
+    try { await window.razerCut?.downloadUpdate?.(); }
+    catch (error) { setUpdateState({ status: 'error', message: error?.message || 'Update download failed.' }); }
+    finally { setUpdateBusy(false); }
+  }
+
+  async function installUpdate() {
+    try { await window.razerCut?.installUpdate?.(); }
+    catch (error) { setUpdateState({ status: 'error', message: error?.message || 'Could not restart to install update.' }); }
+  }
+
+  const updateLabel = updateState.status === 'checking' ? 'Checking…' :
+    updateState.status === 'available' ? 'Update v' + (updateState.version || 'available') + ' · Download' :
+    (updateState.status === 'downloading' || updateState.status === 'download-progress') ? 'Downloading ' + (updateState.percent ?? 0) + '%' :
+    updateState.status === 'downloaded' ? 'Restart to update' :
+    updateState.status === 'not-available' ? 'You’re up to date' :
+    updateState.status === 'error' ? 'Update check failed' :
+    updateState.status === 'installing' ? 'Installing…' : 'Check for updates';
 
   useEffect(() => {
     const video = previewRef.current;
@@ -211,7 +249,16 @@ export default function App() {
           <span className="clipper-logo"><Aperture size={22} /></span>
           <span><strong>RAZER CUT</strong><small>BUILT BY BLUFPS</small></span>
         </div>
-        <span className="clipper-tag">AI VIDEO CLIPPER</span>
+        <div className="clipper-header-actions">
+          <span className="clipper-tag">AI VIDEO CLIPPER</span>
+          {updateState.status === 'available' ? (
+            <button className="update-button update-primary" onClick={downloadUpdate} disabled={updateBusy}><Download size={14} /> {updateLabel}</button>
+          ) : updateState.status === 'downloaded' ? (
+            <button className="update-button update-primary" onClick={installUpdate}><CheckCircle2 size={14} /> {updateLabel}</button>
+          ) : (
+            <button className="update-button" onClick={checkForUpdates} disabled={updateBusy || updateState.status === 'checking' || updateState.status === 'downloading' || updateState.status === 'download-progress'}><RefreshCw size={14} className={updateState.status === 'checking' ? 'update-spinning' : ''} /> {updateLabel}</button>
+          )}
+        </div>
       </header>
 
       <section className="clipper-workspace">
