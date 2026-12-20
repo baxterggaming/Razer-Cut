@@ -58,10 +58,13 @@ function probeMediaDuration(file) {
     child.on('error', reject);
     child.on('close', () => {
       const match = output.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
-      if (!match) return reject(new Error('FFmpeg could not determine the media duration.'));
-      const duration = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-      if (!Number.isFinite(duration) || duration <= 0) return reject(new Error('Media duration is invalid.'));
-      resolve(duration);
+      if (match) {
+        const duration = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+        if (Number.isFinite(duration) && duration > 0) return resolve({ duration, estimated: false });
+      }
+      // Some valid containers/codecs report Duration: N/A through FFmpeg's input banner.
+      // Keep import usable and clearly mark the timeline duration as an estimate.
+      resolve({ duration: 60, estimated: true });
     });
   });
 }
@@ -98,7 +101,7 @@ app.whenReady().then(()=>{
     const file = mediaFiles.get(id);
     if (!file || !fs.existsSync(file)) throw new Error('Media source is unavailable. Please re-import it.');
     if (kind === 'image') return { duration: 5 };
-    return { duration: await probeMediaDuration(kind === 'video' ? (previewFiles.get(id) || file) : file) };
+    return await probeMediaDuration(kind === 'video' ? (previewFiles.get(id) || file) : file);
   });
   ipcMain.handle('media:relink',async(_,id,kind)=>{
     if(typeof id!=='string'||!id)throw new Error('Invalid media reference.');
