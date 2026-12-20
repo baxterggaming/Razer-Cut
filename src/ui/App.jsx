@@ -1,377 +1,65 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Aperture, CheckCircle2, Download, FileVideo, Film, Plus, RefreshCw, Scissors, Upload, X } from 'lucide-react';
-import { applyAIPlan } from '../core/ai.mjs';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {Aperture,AudioLines,Check,ChevronDown,Clapperboard,Download,Film,FolderOpen,Image as ImageIcon,Import,Pause,Play,Plus,Redo2,Scissors,Settings2,SkipBack,SkipForward,SlidersHorizontal,Split,Trash2,Undo2,Volume2,Save,ZoomIn,ZoomOut} from 'lucide-react';
+import {clipDuration,findVideoAtTime,sequenceDuration,sortClips,timelineEnd,timelineStart,splitClipAtTime,trimClipAtTime} from '../core/timeline.mjs';
 
-const emptyTracks = () => [
-  { name: 'Video', kind: 'video', clips: [] },
-  { name: 'Overlay', kind: 'overlay', clips: [] },
-  { name: 'Audio', kind: 'audio', clips: [] },
-  { name: 'Captions', kind: 'caption', clips: [] }
-];
-const time = value => {
-  const seconds = Math.max(0, Number(value) || 0);
-  return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
-};
-const formatSize = bytes => bytes >= 1024 * 1024 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
-
-export default function App() {
-  const [videos, setVideos] = useState([]);
-  const [clips, setClips] = useState([]);
-  const [aspectRatio, setAspectRatio] = useState('9:16');
-  const [targetDuration, setTargetDuration] = useState(30);
-  const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [status, setStatus] = useState('Import up to four videos to get started.');
-  const [previewIndex, setPreviewIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [version, setVersion] = useState('');
-  const [updateState, setUpdateState] = useState({ status: 'idle' });
-  const [updateBusy, setUpdateBusy] = useState(false);
-  const previewRef = useRef(null);
-
-  const currentClip = clips[previewIndex] || null;
-  const totalDuration = useMemo(() => clips.reduce((sum, clip) => sum + clip.duration, 0), [clips]);
-
-  useEffect(() => {
-    window.razerCut?.getVersion?.().then(setVersion).catch(() => {});
-    window.razerCut?.getUpdateState?.().then(state => { if (state) setUpdateState(state); }).catch(() => {});
-    const unsubscribe = window.razerCut?.onUpdateStatus?.(state => {
-      if (state) setUpdateState(state);
-      if (state?.status === 'error') setStatus('Update error: ' + (state.message || 'Could not update Razer Cut.'));
-      if (state?.status === 'downloaded') setStatus('Update downloaded. Restart Razer Cut to install it.');
-    });
-    return () => unsubscribe?.();
-  }, []);
-
-  async function checkForUpdates() {
-    if (updateBusy) return;
-    setUpdateBusy(true); setUpdateState({ status: 'checking' });
-    try { await window.razerCut?.checkForUpdates?.(); }
-    catch (error) { setUpdateState({ status: 'error', message: error?.message || 'Update check failed.' }); }
-    finally { setUpdateBusy(false); }
-  }
-
-  async function downloadUpdate() {
-    if (updateBusy) return;
-    setUpdateBusy(true);
-    try { await window.razerCut?.downloadUpdate?.(); }
-    catch (error) { setUpdateState({ status: 'error', message: error?.message || 'Update download failed.' }); }
-    finally { setUpdateBusy(false); }
-  }
-
-  async function installUpdate() {
-    try { await window.razerCut?.installUpdate?.(); }
-    catch (error) { setUpdateState({ status: 'error', message: error?.message || 'Could not restart to install update.' }); }
-  }
-
-  const updateLabel = updateState.status === 'checking' ? 'Checking…' :
-    updateState.status === 'available' ? 'Update v' + (updateState.version || 'available') + ' · Download' :
-    (updateState.status === 'downloading' || updateState.status === 'download-progress') ? 'Downloading ' + (updateState.percent ?? 0) + '%' :
-    updateState.status === 'downloaded' ? 'Restart to update' :
-    updateState.status === 'not-available' ? 'You’re up to date' :
-    updateState.status === 'error' ? 'Update check failed' :
-    updateState.status === 'installing' ? 'Installing…' : 'Check for updates';
-
-  useEffect(() => {
-    const video = previewRef.current;
-    if (!video || !currentClip) return;
-    const seek = () => {
-      try {
-        video.currentTime = currentClip.start;
-        if (playing) video.play().catch(() => setPlaying(false));
-      } catch {}
-    };
-    if (video.readyState >= 1) seek();
-    else video.addEventListener('loadedmetadata', seek, { once: true });
-    return () => video.removeEventListener('loadedmetadata', seek);
-  }, [currentClip?.clipId]);
-
-  useEffect(() => {
-    const video = previewRef.current;
-    if (!video || !currentClip) return;
-    if (playing) video.play().catch(() => setPlaying(false));
-    else video.pause();
-  }, [playing, previewIndex]);
-
-  async function importVideos() {
-    if (busy || videos.length >= 4) return;
-    try {
-      setBusy(true);
-      setStatus('Importing videos…');
-      const selected = await window.razerCut?.pickMedia?.('video');
-      if (!selected?.length) {
-        setStatus('No videos selected.');
-        return;
-      }
-      const remaining = Math.max(0, 4 - videos.length);
-      const accepted = selected.slice(0, remaining);
-      const prepared = await Promise.all(accepted.map(async item => {
-        const element = document.createElement('video');
-        element.preload = 'metadata';
-        element.src = item.url;
-        await new Promise((resolve, reject) => {
-          element.onloadedmetadata = resolve;
-          element.onerror = () => reject(new Error('Could not read ' + item.name));
-        });
-        const duration = Number(element.duration);
-        element.removeAttribute('src');
-        element.load();
-        if (!Number.isFinite(duration) || duration <= 0) throw new Error('Invalid video duration: ' + item.name);
-        return { ...item, duration };
-      }));
-      setVideos(existing => [...existing, ...prepared]);
-      setClips([]);
-      setPreviewIndex(0);
-      setStatus(prepared.length + ' video' + (prepared.length === 1 ? '' : 's') + ' ready for clipping.');
-      if (selected.length > remaining) setStatus('Only four videos can be analyzed per clipping run. The first four were added.');
-    } catch (error) {
-      setStatus('Import failed: ' + (error?.message || 'Unknown error.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function removeVideo(id) {
-    setVideos(items => items.filter(item => item.id !== id));
-    setClips([]);
-    setPreviewIndex(0);
-    setPlaying(false);
-    setStatus('Video removed. Run AI clipping again to refresh the highlights.');
-  }
-
-  async function findClips() {
-    if (!videos.length || busy) return;
-    setBusy(true);
-    setPlaying(false);
-    setClips([]);
-    setPreviewIndex(0);
-    setStatus('AI is reviewing your videos and finding the strongest moments…');
-    try {
-      const media = videos.map(item => ({
-        id: item.id,
-        name: item.name,
-        kind: 'video',
-        duration: item.duration,
-        width: Number(item.width) || 0,
-        height: Number(item.height) || 0
-      }));
-      const result = await window.razerCut?.runAI?.({
-        task: 'rough_cut',
-        prompt: 'Find the strongest, most engaging moments in these videos. Create a clean highlight compilation using only source video clips. Select complete, useful moments, avoid dead time and repeated moments, and fill the requested duration as closely as the footage allows. Return only video clip selections. Do not create captions, text, overlays, transitions, effects, color changes, or audio edits.',
-        aspectRatio,
-        targetDurationSeconds: targetDuration,
-        allowCaptions: false,
-        allowOverlays: false,
-        referenceMediaIds: videos.map(item => item.id),
-        media,
-        timeline: emptyTracks()
-      });
-      if (!result || !Array.isArray(result.operations)) throw new Error('The AI service did not return any clip selections.');
-      const applied = applyAIPlan(emptyTracks(), videos, result, () => crypto.randomUUID(), {
-        allowPrimaryVideo: true,
-        allowCaptions: false,
-        allowOverlays: false
-      });
-      const generated = applied[0].clips
-        .filter(clip => Number(clip.end) > Number(clip.start))
-        .sort((a, b) => Number(a.timelineStart || 0) - Number(b.timelineStart || 0))
-        .map(clip => ({
-          ...clip,
-          clipId: clip.clipId || crypto.randomUUID(),
-          sourceName: clip.name,
-          duration: Number(clip.end) - Number(clip.start)
-        }));
-      if (!generated.length) throw new Error(result.message || 'No usable moments were found. Try another video.');
-      let cursor = 0;
-      const ordered = generated.map(clip => {
-        const item = { ...clip, timelineStart: cursor };
-        cursor += item.duration;
-        return item;
-      });
-      setClips(ordered);
-      setPreviewIndex(0);
-      setStatus('Found ' + ordered.length + ' clips · ' + time(cursor) + ' total.');
-    } catch (error) {
-      setStatus('Clipping failed: ' + (error?.message || 'Unknown error.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function goToClip(index) {
-    setPreviewIndex(index);
-    setPlaying(false);
-    previewRef.current?.pause();
-  }
-
-  function advanceClip() {
-    if (previewIndex < clips.length - 1) {
-      setPreviewIndex(index => index + 1);
-      setPlaying(true);
-    } else {
-      setPlaying(false);
-      previewRef.current?.pause();
-    }
-  }
-
-  async function exportClips() {
-    if (!clips.length || exporting) return;
-    setExporting(true);
-    setPlaying(false);
-    setStatus('Preparing your highlight video…');
-    try {
-      const exportItems = clips.map(clip => ({
-        id: clip.id,
-        start: Number(clip.start),
-        end: Number(clip.end),
-        timelineStart: Number(clip.timelineStart) || 0,
-        sourceAudioVolume: 1
-      }));
-      const result = await window.razerCut?.exportMp4?.(exportItems, [], [], {
-        resolution: '1080p',
-        quality: 'high',
-        frameRate: '30',
-        aspectRatio
-      });
-      if (result?.canceled) setStatus('Export cancelled.');
-      else setStatus('Your clips were exported successfully.');
-    } catch (error) {
-      setStatus('Export failed: ' + (error?.message || 'Unknown error.'));
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  return (
-    <main className="clipper-app">
-      <header className="clipper-header">
-        <div className="clipper-brand">
-          <span className="clipper-logo"><Aperture size={22} /></span>
-          <span><strong>RAZER CUT</strong><small>BUILT BY BLUFPS</small></span>
-        </div>
-        <div className="clipper-header-actions">
-          <span className="clipper-tag">AI VIDEO CLIPPER</span>
-          {updateState.status === 'available' ? (
-            <button className="update-button update-primary" onClick={downloadUpdate} disabled={updateBusy}><Download size={14} /> {updateLabel}</button>
-          ) : updateState.status === 'downloaded' ? (
-            <button className="update-button update-primary" onClick={installUpdate}><CheckCircle2 size={14} /> {updateLabel}</button>
-          ) : (
-            <button className="update-button" onClick={checkForUpdates} disabled={updateBusy || updateState.status === 'checking' || updateState.status === 'downloading' || updateState.status === 'download-progress'}><RefreshCw size={14} className={updateState.status === 'checking' ? 'update-spinning' : ''} /> {updateLabel}</button>
-          )}
-        </div>
-      </header>
-
-      <section className="clipper-workspace">
-        <div className="clipper-intro">
-          <div className="clipper-kicker">AUTOMATIC HIGHLIGHT DETECTION</div>
-          <h1>Turn long videos into clips.</h1>
-          <p>Import your footage. Razer Cut finds the strongest moments and builds a highlight video.</p>
-        </div>
-
-        <section className="clipper-input card">
-          <div className="section-heading">
-            <div><span className="step-number">01</span><div><h2>Your videos</h2><p>{videos.length}/4 videos selected</p></div></div>
-            <button className="primary-button" onClick={importVideos} disabled={busy || videos.length >= 4}>
-              <Plus size={17} /> Add videos
-            </button>
-          </div>
-          {videos.length ? (
-            <div className="source-list">
-              {videos.map(item => (
-                <div className="source-item" key={item.id}>
-                  <span className="source-icon"><FileVideo size={19} /></span>
-                  <span className="source-details"><b title={item.name}>{item.name}</b><small>{time(item.duration)} · {formatSize(item.size || 0)}</small></span>
-                  <button className="icon-button" onClick={() => removeVideo(item.id)} title="Remove video" aria-label={'Remove ' + item.name}><X size={17} /></button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <button className="drop-placeholder" onClick={importVideos} disabled={busy}>
-              <Upload size={25} />
-              <b>Choose videos to clip</b>
-              <span>MP4, MOV, MKV, WebM and more · Up to four videos per run</span>
-            </button>
-          )}
-        </section>
-
-        <section className="clipper-settings card">
-          <div className="section-heading">
-            <div><span className="step-number">02</span><div><h2>Clip output</h2><p>Choose the format and total highlight length</p></div></div>
-          </div>
-          <div className="setting-grid">
-            <label>Video format
-              <select value={aspectRatio} onChange={event => setAspectRatio(event.target.value)}>
-                <option value="9:16">Vertical · Shorts / Reels / TikTok</option>
-                <option value="16:9">Widescreen · YouTube</option>
-                <option value="1:1">Square</option>
-              </select>
-            </label>
-            <label>Highlight length
-              <select value={targetDuration} onChange={event => setTargetDuration(Number(event.target.value))}>
-                <option value={15}>15 seconds</option>
-                <option value={30}>30 seconds</option>
-                <option value={45}>45 seconds</option>
-                <option value={60}>1 minute</option>
-                <option value={90}>1 minute 30 seconds</option>
-                <option value={120}>2 minutes</option>
-                <option value={180}>3 minutes</option>
-              </select>
-            </label>
-          </div>
-          <button className="clip-button" onClick={findClips} disabled={!videos.length || busy}>
-            {busy ? <><span className="loading-spinner" /> Finding the best moments…</> : <><Scissors size={18} /> Find my clips</>}
-          </button>
-          <p className="privacy-note">Razer Cut selects source moments only. It does not add captions, effects, transitions, or other edits.</p>
-        </section>
-
-        {clips.length > 0 && (
-          <section className="clipper-results card">
-            <div className="section-heading">
-              <div><span className="step-number">03</span><div><h2>Your clips</h2><p>{clips.length} moments · {time(totalDuration)} combined</p></div></div>
-              <button className="export-button" onClick={exportClips} disabled={exporting}>
-                {exporting ? <><span className="loading-spinner" /> Exporting…</> : <><Download size={17} /> Export highlight video</>}
-              </button>
-            </div>
-            <div className="preview-panel">
-              <div className="preview-video-wrap">
-                {currentClip ? (
-                  <video
-                    ref={previewRef}
-                    key={currentClip.clipId}
-                    src={currentClip.url}
-                    controls={false}
-                    playsInline
-                    preload="auto"
-                    onLoadedMetadata={event => { event.currentTarget.currentTime = currentClip.start; }}
-                    onTimeUpdate={event => {
-                      if (event.currentTarget.currentTime >= currentClip.end - 0.08) advanceClip();
-                    }}
-                  />
-                ) : <div className="preview-empty"><Film size={28} /><span>Preview your selected clips</span></div>}
-              </div>
-              <div className="preview-controls">
-                <span>CLIP {previewIndex + 1} / {clips.length}</span>
-                <button onClick={() => setPlaying(value => !value)}>{playing ? 'Pause' : 'Play'}</button>
-                <span>{currentClip ? time(currentClip.duration) : '00:00'}</span>
-              </div>
-            </div>
-            <div className="clip-list">
-              {clips.map((clip, index) => (
-                <button className={'clip-item' + (index === previewIndex ? ' active' : '')} key={clip.clipId} onClick={() => goToClip(index)}>
-                  <span className="clip-index">{String(index + 1).padStart(2, '0')}</span>
-                  <span className="clip-copy"><b>{clip.sourceName}</b><small>{time(clip.start)} – {time(clip.end)} in source</small></span>
-                  <span className="clip-duration">{time(clip.duration)}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-      </section>
-
-      <footer className="clipper-footer">
-        <span><i /> {status}</span>
-        <span>RAZER CUT{version ? ' · v' + version : ''}</span>
-      </footer>
-    </main>
-  );
+const makeTracks=()=>[{name:'V1 · Video',kind:'video',color:'#6db8d7',clips:[]},{name:'V2 · Overlay',kind:'overlay',color:'#a78bce',clips:[]},{name:'A1 · Audio',kind:'audio',color:'#72b98e',clips:[]},{name:'SUB · Captions',kind:'caption',color:'#d6b36f',clips:[]}];
+const fmt=t=>{t=Math.max(0,Number(t)||0);const m=Math.floor(t/60),s=Math.floor(t%60),f=Math.floor((t%1)*30);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+':'+String(f).padStart(2,'0')};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+export default function App(){
+ const [videos,setVideos]=useState([]),[images,setImages]=useState([]),[audioFiles,setAudioFiles]=useState([]);
+ const [tracks,setTracks]=useState(makeTracks),[selected,setSelected]=useState(null),[playhead,setPlayhead]=useState(0),[playing,setPlaying]=useState(false);
+ const [projectName,setProjectName]=useState('Untitled Project'),[projectPath,setProjectPath]=useState(null),[status,setStatus]=useState('Ready'),[busy,setBusy]=useState(false);
+ const [zoom,setZoom]=useState(1),[tab,setTab]=useState('Video'),[resolution,setResolution]=useState('1080p'),[quality,setQuality]=useState('balanced'),[aspect,setAspect]=useState('16:9'),[inspectorTab,setInspectorTab]=useState('Video');
+ const [history,setHistory]=useState([]),[future,setFuture]=useState([]),[version,setVersion]=useState('0.12.0');
+ const videoRef=useRef(null),audioRefs=useRef(new Map()),scrubRef=useRef(false);
+ const duration=useMemo(()=>Math.max(10,sequenceDuration(tracks)+5),[tracks]);
+ const selectedTrack=selected?.clipId?tracks.findIndex(t=>t.clips.some(c=>c.clipId===selected.clipId)):-1;
+ const activeVideo=findVideoAtTime(tracks,playhead);
+ const currentVideo=selected?.kind==='video'&&selected.clipId?selected:(activeVideo||null);
+ const mediaList=tab==='Video'?videos:tab==='Image'?images:audioFiles;
+ const updateStatus=useCallback(v=>setStatus(v),[]);
+ useEffect(()=>{window.razerCut?.getVersion?.().then(setVersion).catch(()=>{});},[]);
+ useEffect(()=>{if(!playing||!currentVideo)return;const el=videoRef.current;if(!el)return;const target=(Number(currentVideo.start)||0)+Math.max(0,playhead-timelineStart(currentVideo))*(Number(currentVideo.speed)||1);const go=()=>{try{el.currentTime=target;el.playbackRate=Number(currentVideo.speed)||1;el.play().catch(()=>setPlaying(false));}catch{}};if(el.readyState>=2)go();else{el.addEventListener('canplay',go,{once:true});return()=>el.removeEventListener('canplay',go);}},[playing,currentVideo?.clipId,currentVideo?.url]);
+ useEffect(()=>{const audioClips=tracks.filter(t=>t.kind==='audio').flatMap(t=>t.clips);for(const clip of audioClips){const el=audioRefs.current.get(clip.clipId);if(!el)continue;const start=timelineStart(clip),end=timelineEnd(clip),active=playing&&playhead>=start&&playhead<end;if(!active){el.pause();continue;}const target=(Number(clip.start)||0)+Math.max(0,playhead-start)*(Number(clip.speed)||1);const begin=()=>{try{if(Math.abs(el.currentTime-target)>.4)el.currentTime=target;el.playbackRate=Number(clip.speed)||1;el.volume=clip.muted?0:clamp(Number(clip.volume??1),0,1);el.play().catch(()=>{});}catch{}};if(el.readyState>=1)begin();else{el.addEventListener('loadedmetadata',begin,{once:true});}}},[playing,playhead,tracks]);
+ useEffect(()=>{if(playing||!currentVideo)return;const el=videoRef.current;if(!el||el.readyState<1)return;const target=(Number(currentVideo.start)||0)+Math.max(0,playhead-timelineStart(currentVideo))*(Number(currentVideo.speed)||1);try{if(Math.abs(el.currentTime-target)>.06)el.currentTime=target;}catch{}},[playhead,playing,currentVideo?.clipId]);
+ useEffect(()=>{const onKey=e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;if(e.code==='Space'){e.preventDefault();setPlaying(v=>!v);}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveProject();}if(e.key.toLowerCase()==='s'){e.preventDefault();splitSelected();}if(e.key==='Delete'||e.key==='Backspace'){if(selected?.clipId)deleteSelected();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);});
+ function apply(next){setHistory(h=>[...h.slice(-39),tracks]);setFuture([]);setTracks(next);if(selected?.clipId){const found=next.flatMap(t=>t.clips).find(c=>c.clipId===selected.clipId);if(found)setSelected(found);}}
+ function seek(t){const target=clamp(Number(t)||0,0,duration);videoRef.current?.pause();setPlaying(false);setPlayhead(target);const c=findVideoAtTime(tracks,target);if(c){setSelected(c);setPlaying(false);}else if(!playing)setSelected(old=>old?.clipId?old:null);}
+ async function importMedia(kind){try{setBusy(true);updateStatus('Preparing '+kind+' media…');const files=await window.razerCut?.pickMedia?.(kind);if(!files?.length)return;const prepared=await Promise.all(files.map(async item=>{if(kind==='image')return {...item,kind:'image',duration:5,sourceDuration:5};const el=document.createElement(kind==='audio'?'audio':'video');el.preload='metadata';el.src=item.url;await new Promise((resolve,reject)=>{el.onloadedmetadata=resolve;el.onerror=()=>reject(new Error('Could not read '+item.name));});const d=Number(el.duration);el.removeAttribute('src');el.load();if(!Number.isFinite(d)||d<=0)throw new Error('Invalid duration for '+item.name);return {...item,kind,duration:d,sourceDuration:d};}));if(kind==='video')setVideos(v=>[...v,...prepared]);if(kind==='image')setImages(v=>[...v,...prepared]);if(kind==='audio')setAudioFiles(v=>[...v,...prepared]);updateStatus('Imported '+prepared.length+' '+kind+' file(s)');}catch(e){updateStatus('Import failed: '+e.message);}finally{setBusy(false);}}
+ function addToTimeline(item,at=null,lane=null){const trackIndex=lane??(item.kind==='video'?0:item.kind==='image'?1:2);const track=tracks[trackIndex];if(!track)return;const pos=at==null?Math.max(0,...track.clips.map(timelineEnd)):Math.max(0,at);const d=Number(item.duration)||(item.kind==='image'?5:0);const clip={...item,clipId:crypto.randomUUID(),timelineStart:pos,at:pos,start:0,end:d,duration:d,volume:1,fadeIn:0,fadeOut:0};apply(tracks.map((t,i)=>i===trackIndex?{...t,clips:sortClips([...t.clips,clip])}:t));setSelected(clip);setPlayhead(pos);setPlaying(false);}
+ function updateSelected(patch){if(!selected?.clipId)return;const next=tracks.map(t=>({...t,clips:t.clips.map(c=>c.clipId===selected.clipId?{...c,...patch}:c)}));const updated=next.flatMap(t=>t.clips).find(c=>c.clipId===selected.clipId);apply(next);setSelected(updated);}
+ function addCaption(){const text=window.prompt('Caption text');if(!text?.trim())return;const clip={id:crypto.randomUUID(),clipId:crypto.randomUUID(),kind:'caption',name:text.trim(),text:text.trim(),timelineStart:playhead,at:playhead,start:0,end:3,duration:3,fontSize:48,color:'#ffffff',backgroundColor:'#080b12',backgroundOpacity:.35,bold:true,align:'center',positionY:82,outline:3};apply(tracks.map((t,i)=>i===3?{...t,clips:sortClips([...t.clips,clip])}:t));setSelected(clip);updateStatus('Caption added');}
+ function splitSelected(){if(!selected?.clipId){updateStatus('Select a timeline clip first');return;}const pieces=splitClipAtTime(selected,playhead);if(!pieces){updateStatus('Move the playhead inside the selected clip');return;}apply(tracks.map(t=>({...t,clips:t.clips.flatMap(c=>c.clipId===selected.clipId?pieces:[c])})));setSelected(pieces[1]);updateStatus('Clip split');}
+ function trimSelected(edge){if(!selected?.clipId)return;const result=trimClipAtTime(selected,playhead,edge);if(!result){updateStatus('Place the playhead inside the clip to trim');return;}updateSelected(result);updateStatus(edge==='start'?'Start trimmed':'End trimmed');}
+ function deleteSelected(){if(!selected?.clipId)return;apply(tracks.map(t=>({...t,clips:t.clips.filter(c=>c.clipId!==selected.clipId)})));setSelected(null);setPlaying(false);updateStatus('Clip removed');}
+ function undo(){if(!history.length)return;setFuture(f=>[...f,tracks]);setTracks(history.at(-1));setHistory(h=>h.slice(0,-1));updateStatus('Undo');}
+ function redo(){if(!future.length)return;setHistory(h=>[...h,tracks]);setTracks(future.at(-1));setFuture(f=>f.slice(0,-1));updateStatus('Redo');}
+ function dropOnTrack(e,index){e.preventDefault();let payload;try{payload=JSON.parse(e.dataTransfer.getData('text/plain'));}catch{return;}if(payload.type!=='media')return;const rect=e.currentTarget.getBoundingClientRect();const t=(e.clientX-rect.left)/(rect.width||1)*duration;const item=payload.item;const valid=(index===0&&item.kind==='video')||(index===1&&(item.kind==='image'||item.kind==='video'))||(index===2&&item.kind==='audio');if(!valid){updateStatus('Drop video on V1 or V2, images on V2, and audio on A1');return;}addToTimeline(item,t,index);}
+ function togglePlay(){if(playing){videoRef.current?.pause();setPlaying(false);return;}let clip=findVideoAtTime(tracks,playhead);if(!clip)clip=sortClips(tracks[0].clips).find(c=>timelineStart(c)>=playhead)||sortClips(tracks[0].clips)[0];if(!clip){updateStatus('Add a video clip to V1 first');return;}setSelected(clip);if(playhead<timelineStart(clip)||playhead>=timelineEnd(clip))setPlayhead(timelineStart(clip));setPlaying(true);}
+ async function exportTimeline(){const clips=sortClips(tracks[0].clips).map(c=>({id:c.id,start:c.start||0,end:c.end||0,timelineStart:timelineStart(c),color:c.color||{},fadeIn:c.fadeIn||0,fadeOut:c.fadeOut||0,speed:c.speed||1,rotation:c.rotation||0,cropZoom:c.cropZoom||1,flipH:!!c.flipH,flipV:!!c.flipV,sourceAudioVolume:c.sourceAudioVolume??1}));const audio=tracks.filter(t=>t.kind==='audio').flatMap(t=>t.clips.map(c=>({id:c.id,volume:c.volume??1,start:c.start||0,end:c.end||0,fadeIn:c.fadeIn||0,fadeOut:c.fadeOut||0,speed:c.speed||1,pan:c.pan||0,bass:c.bass||0,treble:c.treble||0,muted:!!c.muted,offsetMs:Math.round(timelineStart(c)*1000)})));const overlays=[...tracks[1].clips.map(c=>({id:c.id,kind:c.kind,start:c.start||0,duration:clipDuration(c),timelineStart:timelineStart(c),scale:c.scale??1,opacity:c.opacity??1,x:c.x||0,y:c.y||0})),...tracks[3].clips.map(c=>({kind:'caption',text:c.text||c.name,duration:clipDuration(c),timelineStart:timelineStart(c),fontSize:c.fontSize??48,color:c.color??'#ffffff',backgroundColor:c.backgroundColor??'#080b12',backgroundOpacity:c.backgroundOpacity??.35,bold:c.bold!==false,align:c.align??'center',positionY:c.positionY??82,outline:c.outline??3}))];if(!clips.length){updateStatus('Add video clips before export');return;}setBusy(true);setPlaying(false);updateStatus('Rendering MP4…');try{const result=await window.razerCut?.exportMp4?.(clips,audio,overlays,{resolution,quality,frameRate:'30',aspectRatio:aspect});if(result?.canceled)updateStatus('Export cancelled');else updateStatus('Export complete: '+result.filePath);}catch(e){updateStatus('Export failed: '+e.message);}finally{setBusy(false);}}
+ async function saveProject(){try{const result=await window.razerCut?.saveProject?.({format:'RazerCutProject',version:1,videos,images,audioFiles,tracks},projectPath);if(result?.canceled)return;setProjectPath(result.filePath);setProjectName(result.name);updateStatus('Project saved');}catch(e){updateStatus('Save failed: '+e.message);}}
+ async function openProject(){try{const result=await window.razerCut?.openProject?.();if(!result||result.canceled)return;const p=result.project||{};setVideos(p.videos||[]);setImages(p.images||[]);setAudioFiles(p.audioFiles||[]);setTracks(p.tracks||makeTracks());setProjectPath(result.filePath);setProjectName(result.name);setSelected(null);setPlayhead(0);setPlaying(false);updateStatus('Project opened');}catch(e){updateStatus('Open failed: '+e.message);}}
+ function setFade(which,value){updateSelected({[which]:Number(value)});}
+ const source=currentVideo||(selected?.kind==='image'?selected:null);
+ return <div className="rc-app">
+  <header className="rc-topbar"><div className="rc-brand"><div className="rc-mark"><Aperture size={19}/></div><div><b>RAZER CUT</b><small>BUILT BY BLUFPS</small></div></div><div className="rc-project"><span>PROJECT</span><input value={projectName} onChange={e=>setProjectName(e.target.value)}/></div><nav className="rc-menu"><button onClick={openProject}><FolderOpen/> Open</button><button onClick={saveProject}><Save/> Save</button><button onClick={()=>importMedia('video')}><Import/> Import</button><button onClick={undo} disabled={!history.length}><Undo2/> Undo</button><button onClick={redo} disabled={!future.length}><Redo2/> Redo</button></nav><button className="rc-export" onClick={exportTimeline} disabled={busy}><Download size={15}/> Export</button></header>
+  <div className="rc-main">
+   <aside className="rc-media"><div className="rc-section-head"><div><small>LIBRARY</small><h2>Media Pool</h2></div><button className="rc-square" onClick={()=>importMedia('video')} title="Import video"><Plus/></button></div><div className="rc-tabs">{['Video','Image','Audio'].map(t=><button className={tab===t?'active':''} onClick={()=>setTab(t)} key={t}>{t}</button>)}</div><div className="rc-import-row"><button onClick={()=>importMedia(tab==='Video'?'video':tab==='Image'?'image':'audio')} disabled={busy}><Import size={14}/> Import {tab}</button></div><div className="rc-media-list">{mediaList.map(item=><div className="rc-media-item" key={item.id} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',JSON.stringify({type:'media',item}))} onDoubleClick={()=>addToTimeline(item)} onClick={()=>setSelected(item)}><div className="rc-thumb">{item.kind==='image'?<ImageIcon/>:item.kind==='audio'?<AudioLines/>:<Film/>}</div><div className="rc-media-meta"><b title={item.name}>{item.name}</b><small>{item.kind==='image'?'Still image':fmt(item.duration)+' · '+(item.size/1048576).toFixed(1)+' MB'}</small></div><button title="Add to timeline" onClick={e=>{e.stopPropagation();addToTimeline(item);}}><Plus size={14}/></button></div>)}{!mediaList.length&&<div className="rc-empty"><Film size={24}/><b>No {tab.toLowerCase()} imported</b><span>Import footage or drag files here.</span></div>}</div><div className="rc-media-foot">{videos.length} video · {images.length} image · {audioFiles.length} audio</div></aside>
+   <section className="rc-edit">
+    <div className="rc-viewer-head"><div><small>PROGRAM MONITOR</small><b>{projectName}</b></div><div className="rc-viewer-time">{fmt(playhead)} <span>/</span> {fmt(sequenceDuration(tracks))}</div></div>
+    <div className="rc-monitor">{source?.url?<video ref={videoRef} key={source.clipId||source.id} src={source.url} playsInline preload="auto" onTimeUpdate={e=>{const c=source;if(!c?.clipId)return;const t=timelineStart(c)+(e.currentTarget.currentTime-(Number(c.start)||0))/(Number(c.speed)||1);setPlayhead(t);if(t>=timelineEnd(c)-.03){const next=sortClips(tracks[0].clips).find(x=>timelineStart(x)>=timelineEnd(c)-.01);if(next){setSelected(next);setPlayhead(timelineStart(next));}else setPlaying(false);}}} onEnded={()=>{const next=source?.clipId?sortClips(tracks[0].clips).find(x=>timelineStart(x)>=timelineEnd(source)-.01):null;if(next){setSelected(next);setPlayhead(timelineStart(next));setPlaying(true);}else setPlaying(false);}} onError={()=>{setPlaying(false);updateStatus('Preview could not load this media. Re-import the source file.');}}/>:source?.kind==='image'&&source.url?<img src={source.url} alt="Selected media"/>:<div className="rc-monitor-empty"><Aperture size={42}/><b>PROGRAM MONITOR</b><span>Import footage, then double-click or drag it to V1.</span></div>}</div>
+    <div className="rc-transport"><button title="Previous frame" onClick={()=>seek(playhead-1/30)}><SkipBack/></button><button className="rc-play" onClick={togglePlay}>{playing?<Pause/>:<Play fill="currentColor"/>}</button><button title="Next frame" onClick={()=>seek(playhead+1/30)}><SkipForward/></button><span>{fmt(playhead)}</span><input aria-label="Playhead" type="range" min="0" max={duration} step=".01" value={Math.min(playhead,duration)} onChange={e=>seek(Number(e.target.value))}/><button onClick={()=>setZoom(z=>clamp(z*1.2,.4,5))} title="Zoom timeline"><ZoomIn/></button></div>
+    <div className="rc-timeline-head"><div><small>SEQUENCE</small><b>Timeline</b></div><div className="rc-tools"><button onClick={splitSelected} title="Split at playhead (S)"><Scissors/> Split</button><button onClick={addCaption} title="Add a caption at the playhead">Title</button><button onClick={()=>trimSelected('start')} title="Trim start to playhead">Trim In</button><button onClick={()=>trimSelected('end')} title="Trim end to playhead">Trim Out</button><button onClick={deleteSelected} title="Delete selected clip"><Trash2/></button><button onClick={()=>setZoom(z=>clamp(z/1.2,.4,5))} title="Zoom out"><ZoomOut/></button><button onClick={()=>setZoom(z=>clamp(z*1.2,.4,5))} title="Zoom in"><ZoomIn/></button></div></div>
+    <div className="rc-timeline-scroll"><div className="rc-timeline-canvas" style={{width:Math.max(550,duration*35*zoom+150)}}><div className="rc-ruler"><div className="rc-track-label">TIME</div><div className="rc-ruler-body" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*duration);}}>{Array.from({length:Math.ceil(duration/5)+1},(_,i)=><span key={i} style={{left:(i*5/duration*100)+'%'}}>{fmt(i*5)}</span>)}</div></div>
+     {tracks.map((track,index)=><div className="rc-track" key={track.name} onDragOver={e=>e.preventDefault()} onDrop={e=>dropOnTrack(e,index)}><div className="rc-track-label"><i style={{background:track.color}}/>{track.name}</div><div className="rc-track-body" onPointerDown={e=>{if(e.target===e.currentTarget){scrubRef.current=true;const r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*duration);e.currentTarget.setPointerCapture(e.pointerId);}}} onPointerMove={e=>{if(scrubRef.current){const r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width*duration);}}} onPointerUp={()=>{scrubRef.current=false;}}>{track.clips.map(c=><button key={c.clipId} className={'rc-clip '+(selected?.clipId===c.clipId?'selected':'')} style={{left:(timelineStart(c)/duration*100)+'%',width:(Math.max(.3,clipDuration(c))/duration*100)+'%',borderColor:track.color,background:track.color+'30'}} onClick={()=>{setSelected(c);setPlayhead(timelineStart(c));setPlaying(false);}} title={c.name}>{c.name}</button>)}</div></div>)}
+     <div className="rc-playhead" style={{left:(150+playhead/duration*(Math.max(550,duration*35*zoom+150)-150))+'px'}}/>
+    </div></div>
+   </section>
+   <aside className="rc-inspector"><div className="rc-section-head"><div><small>CONTROLS</small><h2>Inspector</h2></div><Settings2 size={17}/></div>{selected?<><div className="rc-inspector-name"><b>{selected.name}</b><span>{selected.clipId?'Timeline clip':'Media source'}</span></div><div className="rc-inspector-tabs">{['Video','Audio','Effects'].map(t=><button className={inspectorTab===t?'active':''} key={t} onClick={()=>setInspectorTab(t)}>{t}</button>)}</div>{selected.clipId&&<><label>Position <input type="number" min="0" step=".1" value={Number(timelineStart(selected).toFixed(2))} onChange={e=>updateSelected({timelineStart:Math.max(0,Number(e.target.value)||0),at:Math.max(0,Number(e.target.value)||0)})}/></label><label>Duration <input type="number" min=".1" step=".1" value={Number(clipDuration(selected).toFixed(2))} onChange={e=>updateSelected({duration:Math.max(.1,Number(e.target.value)||.1),end:(Number(selected.start)||0)+Math.max(.1,Number(e.target.value)||.1)})}/></label></>}{selected.kind==='video'&&<><label>Speed <select value={selected.speed||1} onChange={e=>updateSelected({speed:Number(e.target.value)})}><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><label>Source audio <input type="range" min="0" max="1" step=".05" value={selected.sourceAudioVolume??1} onChange={e=>updateSelected({sourceAudioVolume:Number(e.target.value)})}/></label></>}{(selected.kind==='video'||selected.kind==='image')&&<><label>Fade in <input type="number" min="0" max="5" step=".1" value={selected.fadeIn||0} onChange={e=>setFade('fadeIn',clamp(e.target.value,0,5))}/></label><label>Fade out <input type="number" min="0" max="5" step=".1" value={selected.fadeOut||0} onChange={e=>setFade('fadeOut',clamp(e.target.value,0,5))}/></label><label>Brightness <input type="range" min="-.5" max=".5" step=".01" value={selected.color?.brightness||0} onChange={e=>updateSelected({color:{...(selected.color||{}),brightness:Number(e.target.value)}})}/></label><label>Contrast <input type="range" min=".5" max="2" step=".05" value={selected.color?.contrast??1} onChange={e=>updateSelected({color:{...(selected.color||{}),contrast:Number(e.target.value)}})}/></label></>}{selected.kind==='caption'&&<label>Caption text <input value={selected.text||selected.name||''} onChange={e=>updateSelected({text:e.target.value,name:e.target.value})}/></label>}{selected.kind==='audio'&&<><label>Volume <input type="range" min="0" max="2" step=".05" value={selected.volume??1} onChange={e=>updateSelected({volume:Number(e.target.value)})}/></label><label>Muted <input type="checkbox" checked={!!selected.muted} onChange={e=>updateSelected({muted:e.target.checked})}/></label></>}<button className="rc-delete" onClick={deleteSelected}><Trash2 size={14}/> Remove from timeline</button></>:<div className="rc-inspector-empty"><SlidersHorizontal size={28}/><b>Nothing selected</b><span>Select a clip in the timeline to edit its properties.</span></div>}
+    <div className="rc-export-settings"><small>EXPORT SETTINGS</small><label>Resolution<select value={resolution} onChange={e=>setResolution(e.target.value)}><option>1080p</option><option>720p</option></select></label><label>Aspect ratio<select value={aspect} onChange={e=>setAspect(e.target.value)}><option>16:9</option><option>9:16</option><option>1:1</option></select></label><label>Quality<select value={quality} onChange={e=>setQuality(e.target.value)}><option value="draft">Draft</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><button className="rc-export-wide" disabled={busy} onClick={exportTimeline}><Download size={14}/> Render MP4</button></div>
+   </aside>
+  </div>
+  <div className="rc-audio-deck" aria-hidden="true">{tracks.filter(t=>t.kind==='audio').flatMap(t=>t.clips).map(c=><audio key={c.clipId} ref={el=>{if(el)audioRefs.current.set(c.clipId,el);else audioRefs.current.delete(c.clipId);}} src={c.url} preload="auto"/>)}</div>
+  <footer className="rc-status"><span><i/> {status}</span><span>{fmt(playhead)} · {fmt(sequenceDuration(tracks))} sequence</span><span>RAZER CUT {version} · BLUFPS</span></footer>
+ </div>;
 }
