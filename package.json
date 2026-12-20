@@ -1,6 +1,6 @@
 {
   "name": "razer-cut",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "private": true,
   "description": "AI video clipper with automatic speech captions, built by BluFPS.",
   "author": "BluFPS",
