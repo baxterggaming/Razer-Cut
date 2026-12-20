@@ -24,7 +24,7 @@ body{min-width:0}
 .rc-ai-heading h2{margin:3px 0;font-size:16px;color:#e7f0f2}
 .rc-ai-heading p{margin:0;color:#9aaeb5;font-size:10px}
 .rc-ai-collapse{margin-left:auto;padding:6px 10px;border:1px solid #40535a;border-radius:4px;color:#b8c8ce;font-size:10px}
-.rc-ai-controls{display:grid;grid-template-columns:minmax(220px,1fr) 150px 140px 132px;align-items:end;gap:10px}
+.rc-ai-controls{display:grid;grid-template-columns:minmax(220px,1fr) 150px 140px 160px 132px;align-items:end;gap:10px}
 .rc-ai-controls label{display:flex;flex-direction:column;gap:6px;color:#aebfc5;font-size:9px}
 .rc-ai-controls select,.rc-ai-controls textarea{width:100%;border:1px solid #3d525b;border-radius:5px;background:#0e1519;color:#e2ecef;padding:9px;font:11px inherit}
 .rc-ai-controls textarea{resize:vertical;min-height:54px;line-height:1.45}
@@ -37,5 +37,7 @@ body{min-width:0}
 .rc-ai-reopen{margin:8px 14px 0;display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #31515d;border-radius:5px;background:#17262d;color:#a6d8e8;font-size:10px}
 .rc-ai-spinner{width:12px;height:12px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:rc-ai-spin .8s linear infinite}
 @keyframes rc-ai-spin{to{transform:rotate(360deg)}}
-@media(max-width:1000px){.rc-ai-controls{grid-template-columns:minmax(180px,1fr) 130px 120px 120px}.rc-ai-foot{flex-wrap:wrap}}
-@media(max-width:760px){.rc-ai-controls{grid-template-columns:1fr 1fr}.rc-ai-controls .rc-ai-prompt-label{grid-column:1/-1}.rc-ai-run{grid-column:1/-1}}
+@media(max-width:1000px){.rc-ai-controls{grid-template-columns:minmax(180px,1fr) 130px 120px 140px 120px}.rc-ai-foot{flex-wrap:wrap}}
+@media(max-width:760px){.rc-ai-controls{grid-template-columns:1fr 1fr}.rc-ai-controls .rc-ai-prompt-label{grid-column:1/-1}.rc-ai-caption-toggle{grid-column:1/-1}.rc-ai-run{grid-column:1/-1}}
+
+.rc-ai-caption-toggle{align-self:stretch;justify-content:flex-end;padding:7px 9px;border:1px solid #3d525b;border-radius:5px;background:#0e1519}.rc-ai-caption-toggle>span:first-child{font-size:8px;letter-spacing:1px;color:#81969e}.rc-ai-caption-toggle>span:last-child{display:flex;align-items:center;gap:6px;color:#d2e0e4;font-size:10px}.rc-ai-caption-toggle input{accent-color:#367f91}.rc-ai-caption-toggle small{color:#84979e;font-size:8px}
