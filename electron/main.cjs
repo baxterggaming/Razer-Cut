@@ -409,7 +409,7 @@ app.whenReady().then(()=>{
     const audioReferences = [];
     try {
       for (const item of mediaToInspect) {
-        if (frameBuffers.length >= 16) break;
+        if (frameBuffers.length >= 48) break;
         const file = mediaFiles.get(item.id);
         if (!file || !fs.existsSync(file)) continue;
         const stat = await fs.promises.stat(file);
@@ -422,9 +422,9 @@ app.whenReady().then(()=>{
           visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: null });
         } else {
           const duration = Math.max(1, Math.min(7200, Number(item.duration) || 30));
-          const sampleCount = selected.has(item.id) ? 6 : timelineMediaIds.has(item.id) ? 3 : 2;
+          const sampleCount = selected.has(item.id) ? 12 : timelineMediaIds.has(item.id) ? 7 : 4;
           const timestamps = Array.from({ length: sampleCount }, (_, index) => duration * (index + 1) / (sampleCount + 1));
-          for (let frame = 0; frame < timestamps.length && frameBuffers.length < 16; frame++) {
+          for (let frame = 0; frame < timestamps.length && frameBuffers.length < 48; frame++) {
             const output = path.join(tempDir, 'preview-' + frameBuffers.length + '.jpg');
             try {
               await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(timestamps[frame]), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', '-y', output]);
@@ -436,7 +436,7 @@ app.whenReady().then(()=>{
           }
         }
       }
-      if (request.allowCaptions === true) {
+      if (request.task === 'rough_cut' || request.allowCaptions === true) {
         let audioBytesTotal = 0;
         for (const item of mediaToInspect.filter(entry => entry.kind === 'video').slice(0, 4)) {
           const source = mediaFiles.get(item.id);
@@ -463,7 +463,7 @@ app.whenReady().then(()=>{
         if (sheet.length > 14 * 1024 * 1024) throw new Error('Visual reference contact sheet exceeds the 14 MB upload limit.');
         form.append('referenceFiles', new Blob([sheet], { type: 'image/jpeg' }), 'project-reference-contact-sheet.jpg');
       }
-      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples, audioReferences }));
+      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples, audioReferences, analysis: { visualSampleCount: visualSamples.length, audioAvailable: audioReferences.length > 0, editorialStyle: String(request.editingStyle || 'general') } }));
       let response;
       try {
         response = await fetch(target, { method: 'POST', body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
