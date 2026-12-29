@@ -409,7 +409,7 @@ app.whenReady().then(()=>{
     const audioReferences = [];
     try {
       for (const item of mediaToInspect) {
-        if (frameBuffers.length >= 48) break;
+        if (frameBuffers.length >= 72) break;
         const file = mediaFiles.get(item.id);
         if (!file || !fs.existsSync(file)) continue;
         const stat = await fs.promises.stat(file);
@@ -417,22 +417,28 @@ app.whenReady().then(()=>{
         const ext = path.extname(file).toLowerCase();
         const imageExts = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
         if (item.kind === 'image' || imageExts.includes(ext)) {
-          const tile = await require('sharp')(file, { animated: false }).rotate().resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+          const sharp = require('sharp');
+          const base = await sharp(file, { animated: false }).rotate().resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).toBuffer();
+          const label = Buffer.from(`<svg width="320" height="320"><rect x="0" y="286" width="320" height="34" fill="#071015" fill-opacity=".88"/><text x="12" y="309" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#e8f4f7">${String(item.name || 'IMAGE').slice(0, 32).replace(/[&<>"]/g, '')}</text></svg>`);
+          const tile = await sharp(base).composite([{ input: label }]).jpeg({ quality: 78 }).toBuffer();
           frameBuffers.push(tile);
-          visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: null });
+          visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: null, sampleIndex: 0, sampleCount: 1 });
         } else {
           const duration = Math.max(1, Math.min(7200, Number(item.duration) || 30));
-          const sampleCount = selected.has(item.id) ? 12 : timelineMediaIds.has(item.id) ? 7 : 4;
+          const sampleCount = selected.has(item.id) ? 18 : timelineMediaIds.has(item.id) ? 10 : 6;
           const timestamps = Array.from({ length: sampleCount }, (_, index) => duration * (index + 1) / (sampleCount + 1));
-          for (let frame = 0; frame < timestamps.length && frameBuffers.length < 48; frame++) {
+          for (let frame = 0; frame < timestamps.length && frameBuffers.length < 72; frame++) {
             const output = path.join(tempDir, 'preview-' + frameBuffers.length + '.jpg');
             try {
               await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-ss', String(timestamps[frame]), '-i', file, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', '-y', output]);
             } catch { continue; }
             if (!fs.existsSync(output)) continue;
-            const tile = await require('sharp')(output).resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+            const sharp = require('sharp');
+            const stamp = Number(timestamps[frame].toFixed(2));
+            const label = Buffer.from(`<svg width="320" height="320"><rect x="0" y="286" width="320" height="34" fill="#071015" fill-opacity=".88"/><text x="12" y="309" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#e8f4f7">${String(item.name || 'VIDEO').slice(0, 28).replace(/[&<>"]/g, '')} · ${stamp.toFixed(1)}s</text></svg>`);
+            const tile = await sharp(output).resize({ width: 320, height: 320, fit: 'contain', background: '#111722', withoutEnlargement: true }).composite([{ input: label }]).jpeg({ quality: 78 }).toBuffer();
             frameBuffers.push(tile);
-            visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: Number(timestamps[frame].toFixed(2)) });
+            visualSamples.push({ mediaId: item.id, name: String(item.name || '').slice(0, 120), timestamp: stamp, sampleIndex: frame, sampleCount: timestamps.length });
           }
         }
       }
@@ -463,7 +469,7 @@ app.whenReady().then(()=>{
         if (sheet.length > 14 * 1024 * 1024) throw new Error('Visual reference contact sheet exceeds the 14 MB upload limit.');
         form.append('referenceFiles', new Blob([sheet], { type: 'image/jpeg' }), 'project-reference-contact-sheet.jpg');
       }
-      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples, audioReferences, analysis: { visualSampleCount: visualSamples.length, audioAvailable: audioReferences.length > 0, editorialStyle: String(request.editingStyle || 'general') } }));
+      form.append('request', JSON.stringify({ ...request, referenceMediaIds: ids, visualSamples, audioReferences, analysis: { visualSampleCount: visualSamples.length, audioAvailable: audioReferences.length > 0, audioReferenceCount: audioReferences.length, editorialStyle: String(request.editingStyle || 'general'), sampleCoverage: 'evenly distributed across each source video; each contact-sheet tile is labeled with its source name and timestamp' } }));
       let response;
       try {
         response = await fetch(target, { method: 'POST', body: form, signal: AbortSignal.timeout(120000), redirect: 'error' });
